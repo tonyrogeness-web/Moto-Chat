@@ -2241,7 +2241,7 @@
 
 
   <!-- OVERLAY: CAPTURA DE TELA / SELEÇÃO DO CONSUMER -->
-  <video id="screen-capture-video" autoplay playsinline muted style="display:none;"></video>
+  <video id="screen-capture-video" autoplay playsinline muted style="position:fixed; left:-9999px; top:-9999px; width:1px; height:1px; opacity:0; pointer-events:none;"></video>
   <div class="capture-overlay" id="modal-captura-tela" oncontextmenu="event.preventDefault()">
     <div class="capture-toolbar">
       <div class="capture-toolbar-hint">
@@ -5465,15 +5465,27 @@
 
       // Identificação e separação da taxa de entrega / valor motoboy (compatível com Programa Consumer e outros sistemas)
       let valor = null;
-      const valMatch = textoNorm.match(/(?:tx\.?\s*(?:de\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?frete|frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|moto\s*boy|entrega)[\s:\-=\+\(\)]*(?:(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?))\b/i);
-      if (valMatch) {
-        const temCifrao = !!valMatch[1];
-        const valorTexto = valMatch[2];
-        const temDecimais = /[.,]/.test(valorTexto);
-        if (temDecimais || temCifrao) {
-          const parsedVal = parseFloat(valorTexto.replace(/\s/g, '').replace(',', '.'));
-          if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
-            valor = parsedVal;
+      const reTaxaExplicita = /(?:tx\.?\s*(?:de\s+|do\s+|da\s+)?entrega|taxa\s+(?:de\s+|do\s+|da\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+|de\s+)?entrega|taxa\s+(?:de\s+|do\s+)?frete|frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|moto\s*boy)[\s:\-=\+\(\)]*(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?)(?![\d:\/])/gi;
+      for (const m of textoNorm.matchAll(reTaxaExplicita)) {
+        const parsedVal = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
+        if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
+          valor = parsedVal;
+          break;
+        }
+      }
+      if (valor === null) {
+        const reEntregaGenerica = /\bentrega[\s:\-=\+\(\)]*(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?)(?![\d:\/])/gi;
+        for (const m of textoNorm.matchAll(reEntregaGenerica)) {
+          const antes = textoNorm.substring(Math.max(0, m.index - 22), m.index);
+          if (/(?:previs[ãa]o|hor[áa]rio|data|tempo)\s+(?:de\s+|da\s+)?$/i.test(antes)) continue;
+          const temCifrao = !!m[1];
+          const temDecimais = /[.,]/.test(m[2]);
+          if (temDecimais || temCifrao) {
+            const parsedVal = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
+            if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
+              valor = parsedVal;
+              break;
+            }
           }
         }
       }
@@ -5491,39 +5503,29 @@
         }
         // 2. Telefone formatado com DDD: (75) 99999-0000 ou 75 99999-0000
         const reComDdd = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]\d{4}/g;
-        const matchesComDdd = textoClean.match(reComDdd);
-        if (matchesComDdd) {
-          for (const m of matchesComDdd) {
-            const clean = m.replace(/\D/g, '');
-            const ddd = parseInt(clean.startsWith('55') && clean.length >= 12 ? clean.slice(2, 4) : clean.slice(0, 2), 10);
-            if (clean.length >= 10 && clean.length <= 13 && ddd >= 11 && ddd <= 99) return clean;
-          }
+        for (const m of textoClean.matchAll(reComDdd)) {
+          const clean = m[0].replace(/\D/g, '');
+          const ddd = parseInt(clean.startsWith('55') && clean.length >= 12 ? clean.slice(2, 4) : clean.slice(0, 2), 10);
+          if (clean.length >= 10 && clean.length <= 13 && ddd >= 11 && ddd <= 99) return clean;
         }
         // 3. Telefone formatado sem DDD: 99999-0000 ou 9999-0000
         const reSemDdd = /\b9?\s*\d{4}[-\s]\d{4}\b/g;
-        const matchesSemDdd = textoClean.match(reSemDdd);
-        if (matchesSemDdd) {
-          for (const m of matchesSemDdd) {
-            const idx = textoClean.indexOf(m);
-            const contexto = textoClean.substring(Math.max(0, idx - 14), idx);
-            if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d)/i.test(contexto)) continue;
-            const clean = m.replace(/\D/g, '');
-            if (clean.length >= 8 && clean.length <= 9) return clean;
-          }
+        for (const m of textoClean.matchAll(reSemDdd)) {
+          const contexto = textoClean.substring(Math.max(0, m.index - 16), m.index);
+          if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d)/i.test(contexto)) continue;
+          const clean = m[0].replace(/\D/g, '');
+          if (clean.length >= 8 && clean.length <= 9) return clean;
         }
         // 4. Sequência pura de 10-11 dígitos com DDD válido (ignorando CPF/CNPJ/CEP/Pedido)
         const reQualquerDigitos = /\b\d{10,11}\b/g;
-        const matchesQualquer = textoClean.match(reQualquerDigitos);
-        if (matchesQualquer) {
-          for (const m of matchesQualquer) {
-            const idx = textoClean.indexOf(m);
-            const contexto = textoClean.substring(Math.max(0, idx - 16), idx);
-            if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d|rg|chave)/i.test(contexto)) continue;
-            const ddd = parseInt(m.slice(0, 2), 10);
-            if (ddd >= 11 && ddd <= 99) {
-              if (m.length === 11 && m[2] !== '9') continue; // 11 dígitos no Brasil começa com 9 após DDD
-              return m;
-            }
+        for (const m of textoClean.matchAll(reQualquerDigitos)) {
+          const contexto = textoClean.substring(Math.max(0, m.index - 16), m.index);
+          if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d|rg|chave)/i.test(contexto)) continue;
+          const num = m[0];
+          const ddd = parseInt(num.slice(0, 2), 10);
+          if (ddd >= 11 && ddd <= 99) {
+            if (num.length === 11 && num[2] !== '9') continue; // 11 dígitos no Brasil começa com 9 após DDD
+            return num;
           }
         }
         return '';
@@ -5541,7 +5543,8 @@
         return clean;
       }
 
-      const reNomeInvalido = /\b(endere[çc]o|logradouro|principal|residencial|comercial|local|entrega|rua|r\.|av\.|avenida|travessa|tv\.|estrada|rodovia|alameda|setor|bairro|cep|cidade|estado|uf|\d{4,}|novo|pedido|pedidos|total|subtotal|frete|taxa|valor|pago|obs|observa[çc][ãa]o|complemento|refer[êe]ncia|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes|consumer|menudino|delivery|balc[ãa]o|mesas?|comandas?|caixa|clientes?|produtos?|financeiro|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|despachar|concluir|preparo|aguardando|finalizado|atendimento|operador|atendente|origem|canal|previs[ãa]o|pagamento|dinheiro|cart[ãa]o|pix|cr[ée]dito|d[ée]bito|desconto|acr[ée]scimo|troco|cupom|cpf|cnpj|telefone|celular|whatsapp|itens?|card[áa]pio|online|pendente|aceito|status|data|hora)\b/i;
+      const rePareceEndereco = /^(?:(?:rua|av|avenida|travessa|tv|estrada|rodovia|alameda|pra[çc]a|loteamento|condom[ií]nio|conjunto|residencial|caminho|vila|distrito|bairro|complemento|refer[êe]ncia|n[úu]mero)\b|(?:r|av|tv|al|p[çc]|n)\.(?=\s|$)|n[º°](?=\s|\d|$))/i;
+      const reNomeInvalido = /(?:^|[\s,])(?:r|av|tv|al)\.(?=\s|$)|\b(endere[çc]o|logradouro|principal|residencial|comercial|local|entrega|rua|avenida|travessa|estrada|rodovia|alameda|setor|bairro|cep|cidade|estado|uf|\d{4,}|novo|pedido|pedidos|total|subtotal|frete|taxa|valor|pago|obs|observa[çc][ãa]o|complemento|refer[êe]ncia|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes|consumer|menudino|delivery|balc[ãa]o|mesas?|comandas?|caixa|clientes?|produtos?|financeiro|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|despachar|concluir|preparo|aguardando|finalizado|atendimento|operador|atendente|origem|canal|previs[ãa]o|pagamento|dinheiro|cart[ãa]o|pix|cr[ée]dito|d[ée]bito|desconto|acr[ée]scimo|troco|cupom|cpf|cnpj|telefone|celular|whatsapp|itens?|card[áa]pio|online|pendente|aceito|status|data|hora)\b/i;
 
       function detectarNome(txt) {
         const textoClean = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -5552,7 +5555,7 @@
           const matchRotulo = linha.match(/^(?:nome(?:\s+do\s+cliente)?|cliente|destinat[áa]rio|recebedor|consumidor)\s*[:\-]\s*(.+)/i);
           if (matchRotulo) {
             const namePart = limparNomeCliente(matchRotulo[1].trim());
-            if (namePart.length >= 2 && namePart.length <= 50 && !reNomeInvalido.test(namePart)) {
+            if (namePart.length >= 2 && namePart.length <= 50 && !reNomeInvalido.test(namePart) && !rePareceEndereco.test(namePart)) {
               return namePart;
             }
           }
@@ -5571,6 +5574,7 @@
             clean.length >= 3 &&
             clean.length <= 42 &&
             !reNomeInvalido.test(clean) &&
+            !rePareceEndereco.test(clean) &&
             !/\d/.test(clean) &&
             !reTelefone.test(clean) &&
             /[a-zA-ZÀ-ÿ]{2,}/.test(clean)
@@ -5587,17 +5591,16 @@
       const rawLinhas = textoNorm.split('\n').map(l => l.trim()).filter(l => l.length > 0);
 
       // Regex para cabeçalhos ou rótulos sem conteúdo
-      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|logradouro|local\s*(?:de\s*entrega)?|dados\s*(?:do\s*cliente|de\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:de\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir)\s*[:\-]?$/i;
-      const reHeaderPrefix = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|logradouro|local\s*(?:de\s*entrega)?|local|entregar\s+em|rua\/av\.?)\s*[:\-]\s*/i;
+      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|dados\s*(?:do\s*cliente|d[ea]\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:d[ea]\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir)\s*[:\-]?$/i;
+      const reHeaderPrefix = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|local|entregar\s+em|rua\/av\.?)\s*[:\-]\s*/i;
 
       // Regex para linhas que são estritamente valores financeiros / pagamentos / interface do Consumer
-      const reLinhasValoresPagamento = /^(?:subtotal|total(?:\s+geral|\s+do\s+pedido|\s+pedido|\s+a\s+pagar)?|valor\s+total|valor\s+pago|tx\.?\s*(?:de\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|entrega\s*[:\-]?\s*r?\$?\s*\d|frete\s*[:\-]?\s*r?\$?|forma\s+de\s+pagamento|pagamento|troco|pago(?:\s+online)?|j[áa]\s+pago|a\s+pagar|dinheiro|cart[ãa]o|pix|d[ée]bito|cr[ée]dito|cupom|desconto|acr[ée]scimo|r\$\s*[\d,.]+)\b/i;
+      const reLinhasValoresPagamento = /^(?:subtotal|total(?:\s+geral|\s+do\s+pedido|\s+pedido|\s+a\s+pagar)?|valor\s+total|valor\s+pago|tx\.?\s*(?:de\s+|do\s+|da\s+)?entrega|taxa\s+(?:de\s+|do\s+|da\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+|de\s+)?entrega|taxa\s+frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|entrega\s*[:\-]?\s*r?\$?\s*\d|frete\s*[:\-]?\s*r?\$?|forma\s+de\s+pagamento|pagamento|troco|pago(?:\s+online)?|j[áa]\s+pago|a\s+pagar|dinheiro|cart[ãa]o|pix|d[ée]bito|cr[ée]dito|cupom|desconto|acr[ée]scimo|r\$\s*[\d,.]+)\b/i;
       const reLinhaItemProduto = /^(?:\d+\s*(?:x|un\.?|und\.?)\s+|.+\s+r\$\s*\d+[.,]\d{2}$)/i;
-      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*#?\d*|pedido\s*#?\d+|ticket\s*#?\d+|c[óo]digo\s*[:\-]|data(?:\s*\/\s*hora)?\s*[:\-]|hora\s*[:\-]|previs[ãa]o\s*[:\-]|status\s*[:\-]|origem\s*[:\-]|canal\s*[:\-]|atendente\s*[:\-]|operador\s*[:\-]|entregador\s*[:\-]|cpf(?:\s*\/\s*cnpj)?\s*[:\-]|cnpj\s*[:\-]|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much|consumer|menudino|em\s+preparo|aguardando|saiu\s+para\s+entrega|finalizado|f[1-9]\d?\s*[-–])/i;
+      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*[:#\-]?\s*\d*|pedido\s*[:#\-]?\s*\d+|ticket\s*[:#\-]?\s*\d+|c[óo]digo\s*[:\-]|data(?:\s*\/\s*hora|\s+d[ea]\s+entrega)?\s*[:\-]|hora\s*[:\-]|hor[áa]rio(?:\s+d[ea]\s+entrega)?\s*[:\-]|previs[ãa]o(?:\s+d[ea]\s+entrega)?\s*[:\-]|status\s*[:\-]|origem\s*[:\-]|canal\s*[:\-]|atendente\s*[:\-]|operador\s*[:\-]|entregador\s*[:\-]|cpf(?:\s*\/\s*cnpj)?\s*[:\-]|cnpj\s*[:\-]|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much|consumer|menudino|em\s+preparo|aguardando|saiu\s+para\s+entrega|finalizado|f[1-9]\d?\s*[-–])/i;
       const reTagsMetadados = /^(?:entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|[\W_\d]{1,3})$/i;
       const reLinhaDataHora = /^\d{2}\/\d{2}\/\d{2,4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/;
       const reLinhaMenuConsumer = /(?:pedidos.*delivery|balc[ãa]o.*mesas|caixa.*financeiro|clientes.*produtos|configura[çc][õo]es.*ajuda)/i;
-      const rePareceEndereco = /^(?:rua|r\.|av\.|avenida|travessa|tv\.|estrada|rodovia|alameda|pra[çc]a|loteamento|condom[ií]nio|conjunto|residencial|caminho|vila|distrito|bairro|complemento|refer[êe]ncia|n[úu]mero|n[º°])\b/i;
 
       const linhasEndereco = [];
 
@@ -5611,16 +5614,17 @@
         if (reLinhaMenuConsumer.test(l)) continue;
 
         if (/^(?:nome(?:\s+do\s+cliente)?|cliente|destinat[áa]rio|recebedor|consumidor|tel(?:efone)?|whatsapp|whats|cel(?:ular)?|fone|contato)\s*[:\-]/i.test(l)) continue;
-        if (clienteTel && !rePareceEndereco.test(l) && l.replace(/\D/g, '').includes(clienteTel)) continue;
-        // Evita apagar linha de rua que contenha o primeiro nome do cliente (ex: "Rua Maria Quitéria")
-        if (clienteNome && !rePareceEndereco.test(l) && l.toLowerCase().includes(clienteNome.toLowerCase())) continue;
-        // Rejeita linhas que são apenas um número de telefone
-        if (/^(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}$/.test(l)) continue;
 
-        // Remove prefixos redundantes mantendo o endereço completo intacto
+        // Remove prefixos redundantes ANTES de validar se é rua/nome (evita apagar "Endereço: Rua Maria Quitéria" quando cliente é "Maria")
         l = l.replace(reHeaderPrefix, '').trim();
         l = l.replace(/^n[úu]mero\s*[:\-]\s*/i, 'Nº ').trim();
         if (!l) continue;
+
+        if (clienteTel && !rePareceEndereco.test(l) && l.replace(/\D/g, '').includes(clienteTel)) continue;
+        // Evita apagar linha de rua que contenha o primeiro nome do cliente (ex: "Rua Maria Quitéria", "R. Maria Quitéria", "Av. Getúlio Vargas")
+        if (clienteNome && !rePareceEndereco.test(l) && l.toLowerCase().includes(clienteNome.toLowerCase())) continue;
+        // Rejeita linhas que são apenas um número de telefone
+        if (/^(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}$/.test(l)) continue;
 
         linhasEndereco.push(l);
       }
@@ -5866,6 +5870,7 @@
     let _captureCurrX = 0;
     let _captureCurrY = 0;
     let _captureEventsBound = false;
+    let _suppressContextMenuUntil = 0;
 
     function _atualizarUiCapturaConectada(conectada) {
       const badge = document.getElementById('capture-connected-badge');
@@ -5936,13 +5941,24 @@
             if (settled) return;
             settled = true;
             video.play().then(() => {
-              requestAnimationFrame(() => requestAnimationFrame(resolve));
+              if (typeof video.requestVideoFrameCallback === 'function') {
+                let done = false;
+                const fallbackTimer = setTimeout(() => { if (!done) { done = true; resolve(); } }, 400);
+                video.requestVideoFrameCallback(() => {
+                  if (!done) { done = true; clearTimeout(fallbackTimer); resolve(); }
+                });
+              } else {
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
+              }
             }).catch(() => resolve());
           };
-          video.onloadedmetadata = finish;
+          video.onloadeddata = finish;
+          video.onloadedmetadata = () => {
+            if (video.readyState >= 2 && video.videoWidth > 0) finish();
+          };
           video.onerror = reject;
-          if (video.readyState >= 1 && video.videoWidth > 0) finish();
-          setTimeout(finish, 1200);
+          if (video.readyState >= 2 && video.videoWidth > 0) finish();
+          setTimeout(finish, 1500);
         });
 
         const vTrack = stream.getVideoTracks()[0];
@@ -6040,6 +6056,7 @@
     function _eventoParaCoordCanvas(e) {
       const canvas = document.getElementById('screen-capture-canvas');
       const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return { x: 0, y: 0 };
       const scaleX = canvas.width / rect.width;
       const scaleY = canvas.height / rect.height;
       return {
@@ -6055,6 +6072,14 @@
       if (!canvas) return;
 
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Suprime o evento contextmenu tardio no Windows quando o modal fecha no mouseup do botão direito
+      window.addEventListener('contextmenu', (e) => {
+        if (Date.now() < _suppressContextMenuUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
 
       canvas.addEventListener('mousedown', (e) => {
         if (e.button !== 2 && e.button !== 0) return;
@@ -6084,7 +6109,12 @@
 
       window.addEventListener('mouseup', (e) => {
         if (!_captureDragging) return;
+        const btn = _captureDragButton;
         _captureDragging = false;
+        _captureDragButton = -1;
+        if (btn === 2) {
+          _suppressContextMenuUntil = Date.now() + 450;
+        }
         const sel = {
           x: Math.min(_captureStartX, _captureCurrX),
           y: Math.min(_captureStartY, _captureCurrY),
@@ -6093,7 +6123,7 @@
         };
         if (sel.w >= 15 && sel.h >= 15) {
           capturarAreaOuTelaCompleta(sel);
-        } else if (_captureDragButton === 2) {
+        } else if (btn === 2) {
           // 1 clique com botão direito (sem arrastar) = printa e filtra tudo do Consumer!
           capturarAreaOuTelaCompleta(null);
         } else {
@@ -6122,6 +6152,7 @@
 
     function fecharModalCapturaTela() {
       _captureDragging = false;
+      _captureDragButton = -1;
       const modal = document.getElementById('modal-captura-tela');
       if (modal) modal.classList.remove('open');
     }
@@ -6142,19 +6173,26 @@
     }
 
     function capturarAreaOuTelaCompleta(selRect) {
+      if (_ocrBusy) {
+        toast('⏳ Aguarde a leitura atual terminar...');
+        return;
+      }
       if (!_captureFullCanvas) {
         toast('⚠️ Nenhuma imagem capturada.');
         return;
       }
       const outCanvas = document.createElement('canvas');
       if (selRect && selRect.w >= 15 && selRect.h >= 15) {
-        outCanvas.width = Math.round(selRect.w);
-        outCanvas.height = Math.round(selRect.h);
+        const sx = Math.max(0, Math.min(_captureFullCanvas.width - 1, Math.round(selRect.x)));
+        const sy = Math.max(0, Math.min(_captureFullCanvas.height - 1, Math.round(selRect.y)));
+        const sw = Math.max(1, Math.min(_captureFullCanvas.width - sx, Math.round(selRect.w)));
+        const sh = Math.max(1, Math.min(_captureFullCanvas.height - sy, Math.round(selRect.h)));
+        outCanvas.width = sw;
+        outCanvas.height = sh;
         outCanvas.getContext('2d').drawImage(
           _captureFullCanvas,
-          Math.round(selRect.x), Math.round(selRect.y),
-          Math.round(selRect.w), Math.round(selRect.h),
-          0, 0, outCanvas.width, outCanvas.height
+          sx, sy, sw, sh,
+          0, 0, sw, sh
         );
       } else {
         outCanvas.width = _captureFullCanvas.width;
@@ -6201,6 +6239,10 @@
     }
 
     async function capturarTudoConsumerDireto() {
+      if (_ocrBusy) {
+        toast('⏳ Aguarde a leitura atual terminar...');
+        return;
+      }
       const stream = await _garantirStreamCaptura(false);
       if (!stream) return;
       const frame = _capturarFrameAtualDoVideo();
@@ -6323,7 +6365,7 @@
       try {
         const initialParsed = extrairEnderecoDoTexto(text);
         const enrichedParsed = await enriquecerEnderecoInteligente(initialParsed, text);
-        if (enrichedParsed.rua || enrichedParsed.bairro || enrichedParsed.valor !== null) {
+        if (enrichedParsed.rua || enrichedParsed.bairro || enrichedParsed.valor !== null || enrichedParsed.clienteNome || enrichedParsed.clienteTel) {
           aplicarResultadoEndereco(enrichedParsed, statusEl, checkEl);
         } else {
           if (statusEl) { statusEl.textContent = 'Nenhum endereço.'; statusEl.style.color = 'var(--accent)'; }
