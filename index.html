@@ -276,6 +276,163 @@
       100% { background: var(--primary-glow); }
     }
 
+    /* ─── SCREEN CAPTURE OVERLAY (CONSUMER) ─────────────────────────────────── */
+    .capture-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(10, 14, 23, 0.95);
+      backdrop-filter: blur(6px);
+      display: none;
+      flex-direction: column;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .capture-overlay.open {
+      display: flex;
+    }
+    .capture-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid rgba(16, 185, 129, 0.35);
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+    .capture-toolbar-hint {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .capture-toolbar-hint kbd {
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid #10b981;
+      color: #6ee7b7;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-family: inherit;
+      font-weight: 800;
+    }
+    .capture-toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .capture-btn {
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08);
+      color: #f8fafc;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s;
+    }
+    .capture-btn:hover {
+      background: rgba(255,255,255,0.16);
+    }
+    .capture-btn-primary {
+      background: #10b981;
+      border-color: #10b981;
+      color: #042f2e;
+    }
+    .capture-btn-primary:hover {
+      background: #34d399;
+      border-color: #34d399;
+    }
+    .capture-btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    .capture-btn-danger:hover {
+      background: rgba(239, 68, 68, 0.32);
+    }
+    .capture-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: hidden;
+      position: relative;
+      min-height: 0;
+    }
+    #screen-capture-canvas {
+      display: block;
+      border-radius: 8px;
+      box-shadow: 0 12px 44px rgba(0, 0, 0, 0.65);
+      cursor: crosshair;
+      border: 2px solid rgba(16, 185, 129, 0.55);
+      touch-action: none;
+    }
+    .capture-quick-bar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: -6px;
+      margin-bottom: 10px;
+    }
+    .capture-quick-bar.active {
+      display: flex;
+    }
+    .capture-quick-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.15s;
+    }
+    .capture-quick-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-glow);
+    }
+    .capture-quick-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .capture-quick-btn.primary:hover {
+      filter: brightness(1.08);
+      color: #fff;
+    }
+    .capture-quick-btn.danger {
+      flex: 0 0 auto;
+      min-width: auto;
+      color: var(--accent);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+    .capture-quick-btn.danger:hover {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
     /* ─── CARDS ─────────────────────────────────────────────────────────────── */
     .card {
       background: var(--bg-card);
@@ -1494,7 +1651,7 @@
           </span>
         </div>
 
-        <!-- INLINE PASTE BOX (Cole print ou texto aqui) -->
+        <!-- CAPTURA INTELIGENTE DE TELA (CONSUMER) / COLAR -->
         <div id="ocr-inline-box"
           tabindex="0"
           style="
@@ -1504,7 +1661,7 @@
             justify-content: center;
             text-align: center;
             gap: 8px;
-            padding: 20px 16px;
+            padding: 18px 16px;
             background: var(--primary-glow);
             border: 2px dashed var(--primary);
             border-radius: 12px;
@@ -1517,7 +1674,8 @@
           "
           onfocus="ocrBoxFocus(this)"
           onblur="ocrBoxBlur(this)"
-          onclick="document.getElementById('ocr-inline-file-input').click()"
+          onclick="iniciarCapturaTelaConsumer()"
+          oncontextmenu="event.preventDefault(); capturarTudoConsumerDireto();"
           ondragover="event.preventDefault(); this.style.borderColor='#10b981'; this.style.background='rgba(16,185,129,0.15)';"
           ondragleave="this.style.borderColor='var(--primary)'; this.style.background='var(--primary-glow)';"
           ondrop="event.preventDefault(); this.style.borderColor='var(--primary)'; this.style.background='var(--primary-glow)'; const f=event.dataTransfer.files[0]; if(f && f.type.startsWith('image/')) processarOcrInlineImagem(f);"
@@ -1525,18 +1683,23 @@
           <!-- Anel pulsante sutil -->
           <div id="ocr-inline-ring" style="position:absolute;inset:0;border-radius:10px;border:2px solid var(--primary);opacity:0.25;pointer-events:none;animation:ocrPulseRing 2.5s ease-in-out infinite;"></div>
 
-          <!-- Ícone Principal de Câmera -->
+          <!-- Badge de tela conectada -->
+          <span id="capture-connected-badge" style="display:none; position:absolute; top:8px; right:10px; font-size:10px; font-weight:800; color:#059669; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); padding:2px 8px; border-radius:999px;">
+            🟢 Tela Conectada
+          </span>
+
+          <!-- Ícone Principal de Captura de Tela / Seleção -->
           <div style="background:rgba(16,185,129,0.20); border-radius:50%; width:44px; height:44px; display:flex; align-items:center; justify-content:center; margin-bottom: 2px; transition: transform 0.2s;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line><path d="M7 8h2m6 0h2M7 12h2m6 0h2"></path></svg>
           </div>
 
           <!-- Texto de Instrução Chamativo -->
           <div>
-            <div style="font-size:13.5px; font-weight:800; color:var(--primary); margin-bottom: 2px;">
-              📸 Clique para Tirar Foto ou Enviar Print
+            <div id="ocr-inline-title" style="font-size:13.5px; font-weight:800; color:var(--primary); margin-bottom: 2px;">
+              🖥️ Capturar Endereço do Consumer (Seleção Automática)
             </div>
-            <div id="ocr-inline-status" style="font-size:11px; color:var(--text-muted); line-height:1.4; padding: 0 10px;">
-              Toque para escolher da galeria ou aperte <kbd style="background:rgba(16,185,129,0.15);border:1px solid var(--primary);border-radius:4px;padding:1px 5px;font-size:10px;font-family:monospace;font-weight:bold;color:var(--primary);">Ctrl+V</kbd> se estiver no PC
+            <div id="ocr-inline-status" style="font-size:11px; color:var(--text-muted); line-height:1.45; padding: 0 8px;">
+              Clique para selecionar a janela • <b>Botão direito</b> marca a área ou filtra tudo automaticamente
             </div>
           </div>
 
@@ -1546,10 +1709,28 @@
           </div>
           <div id="ocr-inline-check" style="display:none; flex-shrink:0; color:var(--primary); font-size:20px; margin-top: 4px;">✅</div>
         </div>
-        <input type="file" id="ocr-inline-file-input" accept="image/*" style="display:none;" onchange="if(this.files[0]) processarOcrInlineImagem(this.files[0])">
 
-        <div style="font-size:10.5px; color:var(--text-muted); margin-top:-6px; margin-bottom:12px; padding:0 4px; line-height:1.4;">
-          📌 Print com várias colunas (ex: sistema de pedidos)? Recorte só a parte do endereço antes de colar — fica mais preciso.
+        <!-- Barra rápida quando a tela do Consumer já estiver conectada -->
+        <div id="capture-quick-bar" class="capture-quick-bar">
+          <button type="button" class="capture-quick-btn primary" onclick="capturarTudoConsumerDireto()" title="Printa a tela do Consumer e filtra nome, telefone, endereço e taxa automaticamente">
+            ⚡ Printar e Filtrar Tudo
+          </button>
+          <button type="button" class="capture-quick-btn" onclick="iniciarCapturaTelaConsumer()" title="Abre a tela do Consumer para marcar a área com o botão direito">
+            ✂️ Selecionar Área
+          </button>
+          <button type="button" class="capture-quick-btn" onclick="trocarTelaConsumer()" title="Escolher outra janela ou monitor">
+            🔄 Trocar Tela
+          </button>
+          <button type="button" class="capture-quick-btn danger" onclick="desconectarCapturaTela()" title="Encerrar compartilhamento de tela">
+            🔌
+          </button>
+        </div>
+
+        <input type="file" id="ocr-inline-file-input" accept="image/*" style="display:none;" onchange="if(this.files[0]) processarOcrInlineImagem(this.files[0]); this.value='';">
+
+        <div style="font-size:10.5px; color:var(--text-muted); margin-top:-4px; margin-bottom:12px; padding:0 4px; line-height:1.45; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+          <span>🖱️ <b>Botão direito</b> segurando marca o local • <b>1 clique direito</b> filtra tudo do Consumer • <kbd style="background:rgba(16,185,129,0.12);border:1px solid var(--primary);border-radius:4px;padding:0 4px;font-size:9.5px;font-family:monospace;font-weight:bold;color:var(--primary);">Ctrl+V</kbd></span>
+          <button type="button" onclick="document.getElementById('ocr-inline-file-input').click()" style="background:none; border:none; color:var(--primary); font-size:10.5px; font-weight:700; cursor:pointer; text-decoration:underline; padding:0;">📎 Anexar imagem</button>
         </div>
 
         <!-- ENDEREÇO COMPLETO UNIFICADO -->
@@ -2058,6 +2239,34 @@
     </div>
   </div>
 
+
+  <!-- OVERLAY: CAPTURA DE TELA / SELEÇÃO DO CONSUMER -->
+  <video id="screen-capture-video" autoplay playsinline muted style="display:none;"></video>
+  <div class="capture-overlay" id="modal-captura-tela" oncontextmenu="event.preventDefault()">
+    <div class="capture-toolbar">
+      <div class="capture-toolbar-hint">
+        <span>🎯</span>
+        <span>Segure o <kbd>Botão Direito</kbd> e arraste para marcar o local • ou dê <kbd>1 Clique Direito</kbd> para printar e filtrar tudo do Consumer</span>
+      </div>
+      <div class="capture-toolbar-actions">
+        <button type="button" class="capture-btn capture-btn-primary" onclick="capturarAreaOuTelaCompleta(null)">
+          ⚡ Filtrar Tudo (Consumer)
+        </button>
+        <button type="button" class="capture-btn" onclick="atualizarFrameCapturaTela()">
+          🔄 Atualizar Tela
+        </button>
+        <button type="button" class="capture-btn" onclick="trocarTelaConsumer()">
+          🖥️ Trocar Janela
+        </button>
+        <button type="button" class="capture-btn capture-btn-danger" onclick="fecharModalCapturaTela()">
+          ✕ Fechar (Esc)
+        </button>
+      </div>
+    </div>
+    <div class="capture-stage" id="screen-capture-stage">
+      <canvas id="screen-capture-canvas"></canvas>
+    </div>
+  </div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast"></div>
@@ -5254,49 +5463,67 @@
       const cepMatch = textoNorm.match(/\b\d{5}-?\d{3}\b/);
       if (cepMatch) cep = cepMatch[0];
 
-      // Identificação e separação da taxa de entrega / valor motoboy ("separado a informação de valores como já tá e valor moto boy")
+      // Identificação e separação da taxa de entrega / valor motoboy (compatível com Programa Consumer e outros sistemas)
       let valor = null;
-      const valMatch = textoNorm.match(/(?:taxa\s+(?:de\s+|do\s+)?entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?frete|frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|moto\s*boy|entrega)[\s:\-=\+\(\)]*(?:(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?))\b/i);
+      const valMatch = textoNorm.match(/(?:tx\.?\s*(?:de\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?frete|frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|moto\s*boy|entrega)[\s:\-=\+\(\)]*(?:(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?))\b/i);
       if (valMatch) {
         const temCifrao = !!valMatch[1];
         const valorTexto = valMatch[2];
         const temDecimais = /[.,]/.test(valorTexto);
         if (temDecimais || temCifrao) {
-          valor = parseFloat(valorTexto.replace(/\s/g, '').replace(',', '.'));
+          const parsedVal = parseFloat(valorTexto.replace(/\s/g, '').replace(',', '.'));
+          if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
+            valor = parsedVal;
+          }
         }
       }
 
-      function detectarTelefone(texto) {
-        const textoClean = texto.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      function detectarTelefone(txt) {
+        const textoClean = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
         const linhasLoc = textoClean.split('\n').map(l => l.trim());
+        // 1. Rótulo explícito (Consumer: Telefone:, Celular:, WhatsApp:, Fone:, Contato:)
         for (const linha of linhasLoc) {
-          const matchRotulo = linha.match(/(?:tel|telefone|whatsapp|whats|cel|celular|fone|contato)\s*[:\-]\s*([\d\s()\-\+]+)/i);
+          const matchRotulo = linha.match(/(?:tel(?:efone)?|whatsapp|whats|cel(?:ular)?|fone|contato)\s*[:\-]\s*([\d\s()\-\+]+)/i);
           if (matchRotulo) {
             const cleanNum = matchRotulo[1].replace(/\D/g, '');
-            if (cleanNum.length >= 8 && cleanNum.length <= 15) return cleanNum;
+            if (cleanNum.length >= 8 && cleanNum.length <= 13) return cleanNum;
           }
         }
-        const reComDdd = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/g;
+        // 2. Telefone formatado com DDD: (75) 99999-0000 ou 75 99999-0000
+        const reComDdd = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]\d{4}/g;
         const matchesComDdd = textoClean.match(reComDdd);
         if (matchesComDdd) {
           for (const m of matchesComDdd) {
             const clean = m.replace(/\D/g, '');
-            if (clean.length >= 10 && clean.length <= 13) return clean;
+            const ddd = parseInt(clean.startsWith('55') && clean.length >= 12 ? clean.slice(2, 4) : clean.slice(0, 2), 10);
+            if (clean.length >= 10 && clean.length <= 13 && ddd >= 11 && ddd <= 99) return clean;
           }
         }
+        // 3. Telefone formatado sem DDD: 99999-0000 ou 9999-0000
         const reSemDdd = /\b9?\s*\d{4}[-\s]\d{4}\b/g;
         const matchesSemDdd = textoClean.match(reSemDdd);
-        if (matchesSemDdd) return matchesSemDdd[0].replace(/\D/g, '');
-        const reQualquerDigitos = /\b\d{8,11}\b/g;
+        if (matchesSemDdd) {
+          for (const m of matchesSemDdd) {
+            const idx = textoClean.indexOf(m);
+            const contexto = textoClean.substring(Math.max(0, idx - 14), idx);
+            if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d)/i.test(contexto)) continue;
+            const clean = m.replace(/\D/g, '');
+            if (clean.length >= 8 && clean.length <= 9) return clean;
+          }
+        }
+        // 4. Sequência pura de 10-11 dígitos com DDD válido (ignorando CPF/CNPJ/CEP/Pedido)
+        const reQualquerDigitos = /\b\d{10,11}\b/g;
         const matchesQualquer = textoClean.match(reQualquerDigitos);
         if (matchesQualquer) {
           for (const m of matchesQualquer) {
-            if (m.length === 8) {
-              const idx = textoClean.indexOf(m);
-              const contexto = textoClean.substring(Math.max(0, idx - 10), idx);
-              if (/cep/i.test(contexto)) continue;
+            const idx = textoClean.indexOf(m);
+            const contexto = textoClean.substring(Math.max(0, idx - 16), idx);
+            if (/(?:cep|cpf|cnpj|pedido|nf|nota|c[óo]d|rg|chave)/i.test(contexto)) continue;
+            const ddd = parseInt(m.slice(0, 2), 10);
+            if (ddd >= 11 && ddd <= 99) {
+              if (m.length === 11 && m[2] !== '9') continue; // 11 dígitos no Brasil começa com 9 após DDD
+              return m;
             }
-            return m;
           }
         }
         return '';
@@ -5305,21 +5532,24 @@
       function limparNomeCliente(nome) {
         if (!nome) return '';
         let clean = nome
-          .replace(/\s*[\(\[\-–—\s]*(?:OOCP|0OCP|COOP\.?|COOPERATIVA|MOTOBOY|ENTREGADOR|IFOOD|UBER|RAPPI|LOGGI|NOVO\s*PEDIDO|PEDIDO\s*#?\d*|TICKET\s*#?\d*|ENDERE[ÇC]O\s*PRINCIPAL|PRINCIPAL)[\)\]\s]*/gi, ' ')
+          // Remove telefone colado na mesma linha do nome (comum no Consumer)
+          .replace(/(?:[-–—|•\/]?\s*(?:tel(?:efone)?|cel(?:ular)?|whats(?:app)?|fone)?\s*[:\-]?\s*)?(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}.*$/i, '')
+          .replace(/\s*[\(\[\-–—\s]*(?:OOCP|0OCP|COOP\.?|COOPERATIVA|MOTOBOY|ENTREGADOR|IFOOD|UBER|RAPPI|LOGGI|MENUDINO|CONSUMER|NOVO\s*PEDIDO|PEDIDO\s*#?\d*|TICKET\s*#?\d*|ENDERE[ÇC]O\s*PRINCIPAL|PRINCIPAL)[\)\]\s]*/gi, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();
-        clean = clean.replace(/^[^a-zA-Z0-9À-ÿ]+|[^a-zA-Z0-9À-ÿ)]+$/g, '').trim();
+        clean = clean.replace(/^[^a-zA-ZÀ-ÿ]+|[^a-zA-ZÀ-ÿ)]+$/g, '').trim();
         return clean;
       }
 
-      const reNomeInvalido = /\b(endere[çc]o|principal|residencial|comercial|local|entrega|rua|r\.|av\.|avenida|travessa|tv\.|estrada|rodovia|setor|bairro|cep|\d{4,}|entrega|novo|pedido|pedidos|total|frete|taxa|valor|pago|obs|complemento|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|residencial|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes)\b/i;
+      const reNomeInvalido = /\b(endere[çc]o|logradouro|principal|residencial|comercial|local|entrega|rua|r\.|av\.|avenida|travessa|tv\.|estrada|rodovia|alameda|setor|bairro|cep|cidade|estado|uf|\d{4,}|novo|pedido|pedidos|total|subtotal|frete|taxa|valor|pago|obs|observa[çc][ãa]o|complemento|refer[êe]ncia|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes|consumer|menudino|delivery|balc[ãa]o|mesas?|comandas?|caixa|clientes?|produtos?|financeiro|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|despachar|concluir|preparo|aguardando|finalizado|atendimento|operador|atendente|origem|canal|previs[ãa]o|pagamento|dinheiro|cart[ãa]o|pix|cr[ée]dito|d[ée]bito|desconto|acr[ée]scimo|troco|cupom|cpf|cnpj|telefone|celular|whatsapp|itens?|card[áa]pio|online|pendente|aceito|status|data|hora)\b/i;
 
-      function detectarNome(texto) {
-        const textoClean = texto.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      function detectarNome(txt) {
+        const textoClean = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
         const linhasLoc = textoClean.split('\n').map(l => l.trim()).filter(l => l.length > 0);
 
+        // 1. Prioridade máxima: rótulo explícito (Consumer: Cliente:, Nome:, Destinatário:)
         for (const linha of linhasLoc) {
-          const matchRotulo = linha.match(/^(?:nome|cliente|destinatário|recebedor)\s*[:\-]\s*(.+)/i);
+          const matchRotulo = linha.match(/^(?:nome(?:\s+do\s+cliente)?|cliente|destinat[áa]rio|recebedor|consumidor)\s*[:\-]\s*(.+)/i);
           if (matchRotulo) {
             const namePart = limparNomeCliente(matchRotulo[1].trim());
             if (namePart.length >= 2 && namePart.length <= 50 && !reNomeInvalido.test(namePart)) {
@@ -5327,20 +5557,23 @@
             }
           }
         }
+
+        // 2. Fallback heurístico: linha curta com aparência de nome de pessoa
         const reTelefone = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/;
         for (const linha of linhasLoc) {
+          // Descarta linhas brutas que são itens de pedido, preços, datas ou começam com número
+          if (/^\d/.test(linha) || /r\$\s*\d|\d+[.,]\d{2}|\d{2}\/\d{2}/i.test(linha) || linha.includes(':') || linha.includes('/')) continue;
           const clean = limparNomeCliente(linha.trim());
-
+          if (!clean) continue;
           if (state.bairros && state.bairros.some(b => b.toLowerCase() === clean.toLowerCase())) continue;
 
           if (
-            clean.length >= 3 && 
-            clean.length <= 40 && 
-            !reNomeInvalido.test(clean) && 
-            !/^\d/.test(clean) && 
+            clean.length >= 3 &&
+            clean.length <= 42 &&
+            !reNomeInvalido.test(clean) &&
+            !/\d/.test(clean) &&
             !reTelefone.test(clean) &&
-            !clean.includes(':') &&
-            !clean.includes('/')
+            /[a-zA-ZÀ-ÿ]{2,}/.test(clean)
           ) {
             return clean;
           }
@@ -5353,15 +5586,18 @@
 
       const rawLinhas = textoNorm.split('\n').map(l => l.trim()).filter(l => l.length > 0);
 
-      // Regex para identificar cabeçalhos ou rótulos sem conteúdo
-      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|local\s*(?:de\s*entrega)?|dados\s*(?:do\s*cliente|de\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:de\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens)\s*[:\-]?$/i;
-      const reHeaderPrefix = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|local\s*(?:de\s*entrega)?|local|entregar\s+em)\s*[:\-]\s*/i;
+      // Regex para cabeçalhos ou rótulos sem conteúdo
+      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|logradouro|local\s*(?:de\s*entrega)?|dados\s*(?:do\s*cliente|de\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:de\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir)\s*[:\-]?$/i;
+      const reHeaderPrefix = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|de\s*entrega)?|logradouro|local\s*(?:de\s*entrega)?|local|entregar\s+em|rua\/av\.?)\s*[:\-]\s*/i;
 
-      // Regex para linhas que são estritamente de valores financeiros / pagamentos (separado como já tá)
-      const reLinhasValoresPagamento = /^(?:subtotal|total|total\s+do\s+pedido|total\s+a\s+pagar|valor\s+total|taxa\s+(?:de\s+|do\s+)?entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|entrega\s*[:\-]?\s*r?\$?|frete\s*[:\-]?\s*r?\$?|forma\s+de\s+pagamento|pagamento|troco|pago|a\s+pagar|dinheiro|cart[ãa]o|pix|d[ée]bito|cr[ée]dito|cupom|desconto|r\$\s*[\d,.]+)\b/i;
-      const reLinhaItemProduto = /^\d+\s*x\s+/i;
-      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*#?\d*|pedido\s*#?\d+|ticket\s*#?\d+|data\s*:|hora\s*:|status\s*:|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much)\b/i;
-      const reTagsMetadados = /^(?:entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa)$/i;
+      // Regex para linhas que são estritamente valores financeiros / pagamentos / interface do Consumer
+      const reLinhasValoresPagamento = /^(?:subtotal|total(?:\s+geral|\s+do\s+pedido|\s+pedido|\s+a\s+pagar)?|valor\s+total|valor\s+pago|tx\.?\s*(?:de\s+|do\s+)?entrega|taxa\s+(?:de\s+|do\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+)?entrega|taxa\s+frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|entrega\s*[:\-]?\s*r?\$?\s*\d|frete\s*[:\-]?\s*r?\$?|forma\s+de\s+pagamento|pagamento|troco|pago(?:\s+online)?|j[áa]\s+pago|a\s+pagar|dinheiro|cart[ãa]o|pix|d[ée]bito|cr[ée]dito|cupom|desconto|acr[ée]scimo|r\$\s*[\d,.]+)\b/i;
+      const reLinhaItemProduto = /^(?:\d+\s*(?:x|un\.?|und\.?)\s+|.+\s+r\$\s*\d+[.,]\d{2}$)/i;
+      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*#?\d*|pedido\s*#?\d+|ticket\s*#?\d+|c[óo]digo\s*[:\-]|data(?:\s*\/\s*hora)?\s*[:\-]|hora\s*[:\-]|previs[ãa]o\s*[:\-]|status\s*[:\-]|origem\s*[:\-]|canal\s*[:\-]|atendente\s*[:\-]|operador\s*[:\-]|entregador\s*[:\-]|cpf(?:\s*\/\s*cnpj)?\s*[:\-]|cnpj\s*[:\-]|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much|consumer|menudino|em\s+preparo|aguardando|saiu\s+para\s+entrega|finalizado|f[1-9]\d?\s*[-–])/i;
+      const reTagsMetadados = /^(?:entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|[\W_\d]{1,3})$/i;
+      const reLinhaDataHora = /^\d{2}\/\d{2}\/\d{2,4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/;
+      const reLinhaMenuConsumer = /(?:pedidos.*delivery|balc[ãa]o.*mesas|caixa.*financeiro|clientes.*produtos|configura[çc][õo]es.*ajuda)/i;
+      const rePareceEndereco = /^(?:rua|r\.|av\.|avenida|travessa|tv\.|estrada|rodovia|alameda|pra[çc]a|loteamento|condom[ií]nio|conjunto|residencial|caminho|vila|distrito|bairro|complemento|refer[êe]ncia|n[úu]mero|n[º°])\b/i;
 
       const linhasEndereco = [];
 
@@ -5371,21 +5607,25 @@
         if (reLinhaMetadadosApp.test(l)) continue;
         if (reLinhasValoresPagamento.test(l)) continue;
         if (reLinhaItemProduto.test(l)) continue;
+        if (reLinhaDataHora.test(l)) continue;
+        if (reLinhaMenuConsumer.test(l)) continue;
 
-        if (clienteTel && l.replace(/\D/g, '').includes(clienteTel)) continue;
-        if (clienteNome && l.toLowerCase().includes(clienteNome.toLowerCase())) continue;
-        if (/^(?:nome|cliente|destinat[áa]rio|recebedor|tel|telefone|whatsapp|whats|cel|celular|fone|contato)\s*[:\-]/i.test(l)) continue;
-        // Rejeita linhas que são apenas um número de telefone (sem prefixo de rótulo)
+        if (/^(?:nome(?:\s+do\s+cliente)?|cliente|destinat[áa]rio|recebedor|consumidor|tel(?:efone)?|whatsapp|whats|cel(?:ular)?|fone|contato)\s*[:\-]/i.test(l)) continue;
+        if (clienteTel && !rePareceEndereco.test(l) && l.replace(/\D/g, '').includes(clienteTel)) continue;
+        // Evita apagar linha de rua que contenha o primeiro nome do cliente (ex: "Rua Maria Quitéria")
+        if (clienteNome && !rePareceEndereco.test(l) && l.toLowerCase().includes(clienteNome.toLowerCase())) continue;
+        // Rejeita linhas que são apenas um número de telefone
         if (/^(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}$/.test(l)) continue;
 
-        // Remove apenas o prefixo de rótulo como "Endereço: " mas mantém o conteúdo do endereço intacto
+        // Remove prefixos redundantes mantendo o endereço completo intacto
         l = l.replace(reHeaderPrefix, '').trim();
+        l = l.replace(/^n[úu]mero\s*[:\-]\s*/i, 'Nº ').trim();
         if (!l) continue;
 
         linhasEndereco.push(l);
       }
 
-      // Endereço completo: "não irá mais dividir rua, numero bairro serão identificados e colocado da forma que esta lá, igual, toda informação"
+      // Endereço completo unificado: mantém toda a informação sem dividir rua/número/bairro
       let enderecoCompleto = linhasEndereco.join(', ')
         .replace(/\s{2,}/g, ' ')
         .replace(/,\s*,/g, ',')
@@ -5414,19 +5654,21 @@
         }
       }
 
-      return { 
-        rua: enderecoCompleto, 
-        bairro: bairro, 
-        comp: '', 
-        cep, 
-        valor, 
-        clienteNome: limparNomeCliente(clienteNome), 
-        clienteTel 
+      return {
+        rua: enderecoCompleto,
+        bairro: bairro,
+        comp: '',
+        cep,
+        valor,
+        clienteNome: limparNomeCliente(clienteNome),
+        clienteTel
       };
     }
 
     let _ocrScriptLoaded = false;
     let _ocrLoadingScript = false;
+    let _ocrWorker = null;
+    let _ocrBusy = false;
 
     function ocrBoxFocus(el) {
       el.style.borderColor = 'var(--primary)';
@@ -5446,6 +5688,9 @@
       }
     }
     function _ocrFallbackManual(motivo) {
+      _ocrBusy = false;
+      const spinnerEl = document.getElementById('ocr-inline-spinner');
+      if (spinnerEl) spinnerEl.style.display = 'none';
       const statusEl = document.getElementById('ocr-inline-status');
       if (statusEl) {
         statusEl.textContent = 'Leitor indisponível: ' + motivo;
@@ -5501,14 +5746,19 @@
 
     function preprocessImageForOcr(file) {
       return new Promise((resolve, reject) => {
+        const objUrl = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
           try {
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            const scale = 2;
-            canvas.width = img.width * scale;
-            canvas.height = img.height * scale;
+            // Escala inteligente: amplia recortes pequenos para melhor leitura, mas evita explodir prints de tela inteira
+            const maxDim = Math.max(img.width, img.height);
+            let scale = 2;
+            if (maxDim > 1800) scale = 1;
+            else if (maxDim > 1000) scale = Math.min(1.5, 2000 / maxDim);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.imageSmoothingEnabled = true;
@@ -5525,17 +5775,43 @@
               data[i] = data[i+1] = data[i+2] = finalVal;
             }
             ctx.putImageData(imgData, 0, 0);
-            resolve(canvas.toDataURL('image/jpeg', 0.95));
-          } catch (e) { reject(e); }
+            URL.revokeObjectURL(objUrl);
+            resolve(canvas.toDataURL('image/jpeg', 0.94));
+          } catch (e) {
+            URL.revokeObjectURL(objUrl);
+            reject(e);
+          }
         };
-        img.onerror = (e) => reject(e);
-        img.src = URL.createObjectURL(file);
+        img.onerror = (e) => {
+          URL.revokeObjectURL(objUrl);
+          reject(e);
+        };
+        img.src = objUrl;
       });
+    }
+
+    async function _obterWorkerOcr() {
+      if (_ocrWorker) return _ocrWorker;
+      const worker = await Tesseract.createWorker({
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            const pct = Math.round((m.progress || 0) * 100);
+            _ocrSetStatus(`🔍 Lendo imagem... ${pct}%`);
+          }
+        }
+      });
+      await worker.loadLanguage('por');
+      await worker.initialize('por');
+      _ocrWorker = worker;
+      return _ocrWorker;
     }
 
     async function processarOcrInlineImagem(file) {
       if (!file) return;
-      if (!file.type.startsWith('image/')) { toast('⚠️ Selecione apenas arquivos de imagem.'); return; }
+      if (!file.type || !file.type.startsWith('image/')) { toast('⚠️ Selecione apenas arquivos de imagem.'); return; }
+      if (_ocrBusy) { toast('⏳ Aguarde a leitura atual terminar...'); return; }
+      _ocrBusy = true;
+
       const statusEl = document.getElementById('ocr-inline-status');
       const spinnerEl = document.getElementById('ocr-inline-spinner');
       const checkEl = document.getElementById('ocr-inline-check');
@@ -5544,40 +5820,396 @@
       if (checkEl) checkEl.style.display = 'none';
 
       _carregarTesseract(async () => {
-        let worker = null;
         try {
-          worker = await Tesseract.createWorker({
-            logger: (m) => {
-              if (m.status === 'recognizing text') {
-                const pct = Math.round((m.progress || 0) * 100);
-                _ocrSetStatus(`🔍 Lendo imagem... ${pct}%`);
-              }
-            }
-          });
-          await worker.loadLanguage('por');
-          await worker.initialize('por');
-          _ocrSetStatus('Otimizando...');
+          const worker = await _obterWorkerOcr();
+          _ocrSetStatus('Otimizando imagem...');
           let processedImage = await preprocessImageForOcr(file).catch(() => file);
           const result = await worker.recognize(processedImage);
           const rawText = result && result.data ? (result.data.text || '') : '';
-          await worker.terminate();
           if (!rawText.trim()) {
             if (statusEl) { statusEl.textContent = 'Nenhum texto detectado.'; statusEl.style.color = 'var(--accent)'; }
-            if (spinnerEl) spinnerEl.style.display = 'none';
-            toast('⚠️ Nenhum texto detectado.');
+            toast('⚠️ Nenhum texto detectado na área selecionada.');
             return;
           }
 
-          _ocrSetStatus('🔍 Confirmando endereço e bairro...');
+          _ocrSetStatus('🔍 Filtrando dados do Consumer...');
           const initialParsed = extrairEnderecoDoTexto(rawText);
           const enrichedParsed = await enriquecerEnderecoInteligente(initialParsed, rawText);
-          aplicarResultadoEndereco(enrichedParsed, statusEl, checkEl);
+          if (enrichedParsed.rua || enrichedParsed.bairro || enrichedParsed.valor !== null || enrichedParsed.clienteNome || enrichedParsed.clienteTel) {
+            aplicarResultadoEndereco(enrichedParsed, statusEl, checkEl);
+          } else {
+            if (statusEl) { statusEl.textContent = 'Nenhum endereço identificado. Tente marcar só o bloco do endereço.'; statusEl.style.color = 'var(--accent)'; }
+            toast('⚠️ Não foi possível identificar o endereço. Tente selecionar a área com o botão direito.');
+          }
         } catch (err) {
-          console.error(err);
-          if (worker) await worker.terminate();
-          if (statusEl) { statusEl.textContent = 'Erro ao processar.'; statusEl.style.color = 'var(--accent)'; }
-        } finally { if (spinnerEl) spinnerEl.style.display = 'none'; }
+          console.error('[OCR]', err);
+          if (_ocrWorker) {
+            try { await _ocrWorker.terminate(); } catch (_) {}
+            _ocrWorker = null;
+          }
+          if (statusEl) { statusEl.textContent = 'Erro ao processar. Tente novamente.'; statusEl.style.color = 'var(--accent)'; }
+          toast('⚠️ Erro na leitura. Tente novamente.');
+        } finally {
+          _ocrBusy = false;
+          if (spinnerEl) spinnerEl.style.display = 'none';
+        }
       });
+    }
+
+    // ─── CAPTURA DE TELA / SELEÇÃO AUTOMÁTICA DO CONSUMER (BOTÃO DIREITO) ────
+    let _screenCaptureStream = null;
+    let _captureFullCanvas = null;
+    let _captureDragging = false;
+    let _captureDragButton = -1;
+    let _captureStartX = 0;
+    let _captureStartY = 0;
+    let _captureCurrX = 0;
+    let _captureCurrY = 0;
+    let _captureEventsBound = false;
+
+    function _atualizarUiCapturaConectada(conectada) {
+      const badge = document.getElementById('capture-connected-badge');
+      const quickBar = document.getElementById('capture-quick-bar');
+      const titleEl = document.getElementById('ocr-inline-title');
+      const statusEl = document.getElementById('ocr-inline-status');
+      if (badge) badge.style.display = conectada ? 'inline-block' : 'none';
+      if (quickBar) quickBar.classList.toggle('active', !!conectada);
+      if (titleEl) {
+        titleEl.textContent = conectada
+          ? '🖥️ Selecionar Local no Consumer (Tela Conectada)'
+          : '🖥️ Capturar Endereço do Consumer (Seleção Automática)';
+      }
+      if (statusEl && !conectada) {
+        statusEl.innerHTML = 'Clique para selecionar a janela • <b>Botão direito</b> marca a área ou filtra tudo automaticamente';
+        statusEl.style.color = 'var(--text-muted)';
+      } else if (statusEl && conectada) {
+        statusEl.innerHTML = 'Clique para marcar a área com <b>botão direito</b> • ou dê <b>botão direito aqui</b> para filtrar tudo agora';
+        statusEl.style.color = 'var(--text-muted)';
+      }
+    }
+
+    function _streamCapturaAtivo() {
+      return !!(_screenCaptureStream && _screenCaptureStream.getVideoTracks().some(t => t.readyState === 'live'));
+    }
+
+    function desconectarCapturaTela(silencioso = false) {
+      if (_screenCaptureStream) {
+        _screenCaptureStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        _screenCaptureStream = null;
+      }
+      const video = document.getElementById('screen-capture-video');
+      if (video) video.srcObject = null;
+      fecharModalCapturaTela();
+      _atualizarUiCapturaConectada(false);
+      if (!silencioso) toast('🔌 Compartilhamento de tela encerrado.');
+    }
+
+    async function _garantirStreamCaptura(forcarNovaEscolha = false) {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+        toast('📱 Captura de tela disponível apenas no computador. Abrindo galeria/câmera...');
+        const fileInput = document.getElementById('ocr-inline-file-input');
+        if (fileInput) fileInput.click();
+        return null;
+      }
+
+      if (!forcarNovaEscolha && _streamCapturaAtivo()) {
+        return _screenCaptureStream;
+      }
+
+      if (_screenCaptureStream) {
+        _screenCaptureStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        _screenCaptureStream = null;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'never' },
+          audio: false
+        });
+        _screenCaptureStream = stream;
+        const video = document.getElementById('screen-capture-video');
+        video.srcObject = stream;
+
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            video.play().then(() => {
+              requestAnimationFrame(() => requestAnimationFrame(resolve));
+            }).catch(() => resolve());
+          };
+          video.onloadedmetadata = finish;
+          video.onerror = reject;
+          if (video.readyState >= 1 && video.videoWidth > 0) finish();
+          setTimeout(finish, 1200);
+        });
+
+        const vTrack = stream.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.addEventListener('ended', () => desconectarCapturaTela(true));
+        }
+
+        _atualizarUiCapturaConectada(true);
+        return stream;
+      } catch (err) {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          toast('ℹ️ Seleção de janela cancelada.');
+        } else {
+          console.error('[CapturaTela]', err);
+          toast('⚠️ Não foi possível capturar a tela. Verifique a permissão do navegador.');
+        }
+        return null;
+      }
+    }
+
+    function _capturarFrameAtualDoVideo() {
+      const video = document.getElementById('screen-capture-video');
+      if (!video || !video.videoWidth || !video.videoHeight) return null;
+      const off = document.createElement('canvas');
+      off.width = video.videoWidth;
+      off.height = video.videoHeight;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(video, 0, 0, off.width, off.height);
+      _captureFullCanvas = off;
+      return off;
+    }
+
+    function _ajustarTamanhoCanvasCaptura() {
+      const stage = document.getElementById('screen-capture-stage');
+      const canvas = document.getElementById('screen-capture-canvas');
+      if (!stage || !canvas || !_captureFullCanvas) return;
+      const pad = 28;
+      const availW = Math.max(200, stage.clientWidth - pad);
+      const availH = Math.max(150, stage.clientHeight - pad);
+      const ratio = _captureFullCanvas.width / _captureFullCanvas.height;
+      let drawW = availW;
+      let drawH = drawW / ratio;
+      if (drawH > availH) {
+        drawH = availH;
+        drawW = drawH * ratio;
+      }
+      canvas.style.width = Math.round(drawW) + 'px';
+      canvas.style.height = Math.round(drawH) + 'px';
+    }
+
+    function _desenharCanvasCaptura(selRect) {
+      const canvas = document.getElementById('screen-capture-canvas');
+      if (!canvas || !_captureFullCanvas) return;
+      if (canvas.width !== _captureFullCanvas.width || canvas.height !== _captureFullCanvas.height) {
+        canvas.width = _captureFullCanvas.width;
+        canvas.height = _captureFullCanvas.height;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(_captureFullCanvas, 0, 0);
+
+      if (selRect && selRect.w > 2 && selRect.h > 2) {
+        // Escurece fora da seleção para destacar o local marcado
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
+        ctx.fillRect(0, 0, canvas.width, selRect.y);
+        ctx.fillRect(0, selRect.y + selRect.h, canvas.width, canvas.height - (selRect.y + selRect.h));
+        ctx.fillRect(0, selRect.y, selRect.x, selRect.h);
+        ctx.fillRect(selRect.x + selRect.w, selRect.y, canvas.width - (selRect.x + selRect.w), selRect.h);
+
+        // Borda verde destacada no retângulo selecionado
+        const lw = Math.max(3, Math.round(canvas.width / 450));
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = lw;
+        ctx.setLineDash([lw * 3, lw * 2]);
+        ctx.strokeRect(selRect.x, selRect.y, selRect.w, selRect.h);
+        ctx.setLineDash([]);
+
+        // Etiqueta com dimensões da seleção
+        const label = `${Math.round(selRect.w)} × ${Math.round(selRect.h)} px`;
+        const fontSize = Math.max(14, Math.round(canvas.width / 80));
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        const textW = ctx.measureText(label).width + 16;
+        const textH = fontSize + 10;
+        const lx = Math.min(canvas.width - textW - 4, Math.max(4, selRect.x));
+        const ly = selRect.y > textH + 6 ? selRect.y - textH - 4 : selRect.y + 6;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.92)';
+        ctx.fillRect(lx, ly, textW, textH);
+        ctx.fillStyle = '#042f2e';
+        ctx.fillText(label, lx + 8, ly + fontSize + 2);
+        ctx.restore();
+      }
+    }
+
+    function _eventoParaCoordCanvas(e) {
+      const canvas = document.getElementById('screen-capture-canvas');
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      return {
+        x: Math.max(0, Math.min(canvas.width, (e.clientX - rect.left) * scaleX)),
+        y: Math.max(0, Math.min(canvas.height, (e.clientY - rect.top) * scaleY))
+      };
+    }
+
+    function _vincularEventosCapturaCanvas() {
+      if (_captureEventsBound) return;
+      _captureEventsBound = true;
+      const canvas = document.getElementById('screen-capture-canvas');
+      if (!canvas) return;
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 2 && e.button !== 0) return;
+        e.preventDefault();
+        const pt = _eventoParaCoordCanvas(e);
+        _captureDragging = true;
+        _captureDragButton = e.button;
+        _captureStartX = pt.x;
+        _captureStartY = pt.y;
+        _captureCurrX = pt.x;
+        _captureCurrY = pt.y;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!_captureDragging) return;
+        const pt = _eventoParaCoordCanvas(e);
+        _captureCurrX = pt.x;
+        _captureCurrY = pt.y;
+        const sel = {
+          x: Math.min(_captureStartX, _captureCurrX),
+          y: Math.min(_captureStartY, _captureCurrY),
+          w: Math.abs(_captureCurrX - _captureStartX),
+          h: Math.abs(_captureCurrY - _captureStartY)
+        };
+        _desenharCanvasCaptura(sel);
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (!_captureDragging) return;
+        _captureDragging = false;
+        const sel = {
+          x: Math.min(_captureStartX, _captureCurrX),
+          y: Math.min(_captureStartY, _captureCurrY),
+          w: Math.abs(_captureCurrX - _captureStartX),
+          h: Math.abs(_captureCurrY - _captureStartY)
+        };
+        if (sel.w >= 15 && sel.h >= 15) {
+          capturarAreaOuTelaCompleta(sel);
+        } else if (_captureDragButton === 2) {
+          // 1 clique com botão direito (sem arrastar) = printa e filtra tudo do Consumer!
+          capturarAreaOuTelaCompleta(null);
+        } else {
+          _desenharCanvasCaptura(null);
+          toast('🖱️ Segure o botão direito e arraste para marcar a área, ou dê 1 clique direito para filtrar tudo.');
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const modal = document.getElementById('modal-captura-tela');
+        if (!modal || !modal.classList.contains('open')) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          fecharModalCapturaTela();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          capturarAreaOuTelaCompleta(null);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        const modal = document.getElementById('modal-captura-tela');
+        if (modal && modal.classList.contains('open')) _ajustarTamanhoCanvasCaptura();
+      });
+    }
+
+    function fecharModalCapturaTela() {
+      _captureDragging = false;
+      const modal = document.getElementById('modal-captura-tela');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function atualizarFrameCapturaTela() {
+      if (!_streamCapturaAtivo()) {
+        iniciarCapturaTelaConsumer();
+        return;
+      }
+      const frame = _capturarFrameAtualDoVideo();
+      if (!frame) {
+        toast('⚠️ Não foi possível atualizar a imagem da tela.');
+        return;
+      }
+      _desenharCanvasCaptura(null);
+      _ajustarTamanhoCanvasCaptura();
+      toast('🔄 Tela atualizada!');
+    }
+
+    function capturarAreaOuTelaCompleta(selRect) {
+      if (!_captureFullCanvas) {
+        toast('⚠️ Nenhuma imagem capturada.');
+        return;
+      }
+      const outCanvas = document.createElement('canvas');
+      if (selRect && selRect.w >= 15 && selRect.h >= 15) {
+        outCanvas.width = Math.round(selRect.w);
+        outCanvas.height = Math.round(selRect.h);
+        outCanvas.getContext('2d').drawImage(
+          _captureFullCanvas,
+          Math.round(selRect.x), Math.round(selRect.y),
+          Math.round(selRect.w), Math.round(selRect.h),
+          0, 0, outCanvas.width, outCanvas.height
+        );
+      } else {
+        outCanvas.width = _captureFullCanvas.width;
+        outCanvas.height = _captureFullCanvas.height;
+        outCanvas.getContext('2d').drawImage(_captureFullCanvas, 0, 0);
+      }
+
+      fecharModalCapturaTela();
+      outCanvas.toBlob((blob) => {
+        if (!blob) {
+          toast('⚠️ Falha ao gerar recorte da imagem.');
+          return;
+        }
+        const file = new File([blob], 'captura-consumer.png', { type: 'image/png' });
+        processarOcrInlineImagem(file);
+      }, 'image/png');
+    }
+
+    async function iniciarCapturaTelaConsumer() {
+      const stream = await _garantirStreamCaptura(false);
+      if (!stream) return;
+      _vincularEventosCapturaCanvas();
+      const frame = _capturarFrameAtualDoVideo();
+      if (!frame) {
+        toast('⚠️ Aguarde um instante e tente novamente.');
+        return;
+      }
+      const modal = document.getElementById('modal-captura-tela');
+      if (modal) modal.classList.add('open');
+      _desenharCanvasCaptura(null);
+      requestAnimationFrame(() => _ajustarTamanhoCanvasCaptura());
+    }
+
+    async function trocarTelaConsumer() {
+      const stream = await _garantirStreamCaptura(true);
+      if (!stream) return;
+      _vincularEventosCapturaCanvas();
+      const frame = _capturarFrameAtualDoVideo();
+      if (!frame) return;
+      const modal = document.getElementById('modal-captura-tela');
+      if (modal) modal.classList.add('open');
+      _desenharCanvasCaptura(null);
+      requestAnimationFrame(() => _ajustarTamanhoCanvasCaptura());
+    }
+
+    async function capturarTudoConsumerDireto() {
+      const stream = await _garantirStreamCaptura(false);
+      if (!stream) return;
+      const frame = _capturarFrameAtualDoVideo();
+      if (!frame) {
+        toast('⚠️ Não foi possível ler a tela do Consumer.');
+        return;
+      }
+      toast('⚡ Printando e filtrando dados do Consumer...');
+      capturarAreaOuTelaCompleta(null);
     }
 
     async function enriquecerEnderecoInteligente(parsed, rawText) {
@@ -5644,7 +6276,7 @@
       }
       const compEl = document.getElementById('end-comp');
       if (compEl) compEl.value = parsed.comp || '';
-      
+
       if (parsed.valor !== null && parsed.valor !== undefined) {
         document.getElementById('valor-custom').value = parsed.valor;
         state.areaSel = null;
@@ -5654,19 +6286,27 @@
         const matched = state.bairros.find(b => b.toLowerCase() === parsed.bairro.toLowerCase());
         if (matched) detectarPrecoPorBairro(matched);
       }
-      
+
       const clienteNomeEl = document.getElementById('cliente-nome');
       const clienteTelEl = document.getElementById('cliente-tel');
-      if (parsed.clienteNome && clienteNomeEl && !clienteNomeEl.value) clienteNomeEl.value = parsed.clienteNome;
-      if (parsed.clienteTel && clienteTelEl && !clienteTelEl.value) clienteTelEl.value = parsed.clienteTel;
-      
+      if (parsed.clienteNome && clienteNomeEl) clienteNomeEl.value = parsed.clienteNome;
+      if (parsed.clienteTel && clienteTelEl) clienteTelEl.value = parsed.clienteTel;
+
       resetCurrentOrderState();
       gerarPreview();
 
-      if (statusEl) { statusEl.textContent = 'Preenchido!'; statusEl.style.color = 'var(--primary)'; }
+      const boxEl = document.getElementById('ocr-inline-box');
+      if (boxEl) {
+        boxEl.style.animation = 'none';
+        boxEl.offsetHeight;
+        boxEl.style.animation = 'ocrFlash 0.8s ease-out';
+      }
+
+      if (statusEl) { statusEl.textContent = 'Preenchido automaticamente!'; statusEl.style.color = 'var(--primary)'; }
       if (checkEl) checkEl.style.display = 'block';
-      
-      let msg = '✅ Endereço identificado!';
+
+      let msg = '✅ Dados identificados!';
+      if (parsed.clienteNome) msg += ' | 👤 ' + parsed.clienteNome;
       if (parsed.rua) msg += ' | 📍 ' + parsed.rua;
       if (parsed.valor !== null && parsed.valor !== undefined) msg += ' | Taxa: R$ ' + parsed.valor.toFixed(2).replace('.', ',');
       toast(msg);
