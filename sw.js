@@ -1,4 +1,4 @@
-const CACHE = 'motochat-v7';
+const CACHE = 'motochat-v8';
 const OFFLINE_URL = '/';
 
 self.addEventListener('install', e => {
