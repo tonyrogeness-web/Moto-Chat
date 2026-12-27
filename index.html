@@ -5506,29 +5506,41 @@
           return (!isNaN(num) && num >= 0 && num <= 500) ? num : null;
         };
 
-        // Aceita R$, $, e erros comuns de OCR como "RS 7,00"
-        const moedaOpt = '(?:(?:r\\s*\\$|rs(?=\\s*\\d)|\\$)\\s*)?';
-        const moedaReq = '(?:(?:r\\s*\\$|rs(?=\\s*\\d)|\\$)\\s*)';
-        const sep = '[\\s:\\-–—=\\+\\(\\)\\.•\\|]{0,18}';
-        const numCapture = '(\\d+(?:\\s*[.,]\\s*\\d{2})?)(?![\\d:\\/]|\\s*km\\b)';
+        // Aceita R$, $, e erros comuns de OCR como "RS 7,00" ou "R5 7,00"
+        const moedaOpt = '(?:(?:r\\s*\\$|r\\s*[s5](?=\\s*\\d)|\\$)\\s*)?';
+        const moedaReq = '(?:(?:r\\s*\\$|r\\s*[s5](?=\\s*\\d)|\\$)\\s*)';
+        const sep = '(?:\\s*\\([^)\\n]{1,28}\\))?[\\s:\\-–—=\\+\\(\\)\\.•\\|]{0,18}';
+        const numCapture = '(\\d+(?:\\s*[.,]\\s*\\d{1,2})?)(?![\\d:]|\\s*km\\b|\\/\\d)';
 
         // 1. Rótulos explícitos de taxa / valor de entrega / frete / taxa motoboy
         const reTaxaExplicita = new RegExp(
-          '(?:tx\\.?\\s*(?:de\\s+|do\\s+|da\\s+)?entrega|taxa\\s*(?:de\\s+|do\\s+|da\\s+)?(?:entrega|delivery|frete|motoboy|moto\\s*boy)|(?:valor|vlr\\.?)\\s*(?:da\\s+|do\\s+|de\\s+)?(?:entrega|frete|motoboy|moto\\s*boy)|frete)' +
+          '\\b(tx\\.?\\s*(?:de\\s+|do\\s+|da\\s+)?entrega|taxa\\s*(?:de\\s+|do\\s+|da\\s+)?(?:entrega|delivery|frete|motoboy|moto\\s*boy)|(?:valor|vlr\\.?)\\s*(?:da\\s+|do\\s+|de\\s+)?(?:entrega|frete|motoboy|moto\\s*boy)|frete)\\b' +
           sep + '(' + moedaOpt + ')' + numCapture,
           'gi'
         );
         for (const m of txt.matchAll(reTaxaExplicita)) {
-          const val = parseValorBr(m[2]);
+          const rotulo = m[1].toLowerCase().trim();
+          const temCifrao = !!(m[2] && m[2].trim());
+          const temDecimais = /[.,]/.test(m[3]);
+          if (rotulo === 'frete') {
+            const antes = txt.substring(Math.max(0, m.index - 22), m.index);
+            const depoisVal = txt.substring(m.index + m[0].length, Math.min(txt.length, m.index + m[0].length + 18));
+            if (/(?:consulte|consultar|calcule|calcular)\s+(?:o\s+)?$/i.test(antes) && !temCifrao && !temDecimais) continue;
+            if (!temCifrao && !temDecimais && /^\s*[a-zA-ZÀ-ÿ]/.test(depoisVal)) continue;
+          }
+          const val = parseValorBr(m[3]);
           if (val !== null) return val;
         }
 
-        // 2. Padrão Consumer de distância + valor na mesma faixa (ex: "Até 03 KM — R$ 7,00")
+        // 2. Padrão Consumer de distância + valor na mesma faixa (ex: "Até 03 KM — R$ 7,00", "Até 03 KM — %* R$ 6,00", "Até 03 KM — 7,50")
         const reDistanciaTaxa = new RegExp(
-          'at[ée]\\s*\\d+(?:[.,]\\d+)?\\s*km' + sep + '(' + moedaReq + ')' + numCapture,
+          'at[ée]\\s*\\d+(?:[.,]\\d+)?\\s*km(?:[^\\n\\d]{0,24}|\\s*\\n\\s*)(' + moedaOpt + ')' + numCapture,
           'gi'
         );
         for (const m of txt.matchAll(reDistanciaTaxa)) {
+          const temCifrao = !!(m[1] && m[1].trim());
+          const temDecimais = /[.,]/.test(m[2]);
+          if (!temCifrao && !temDecimais) continue;
           const val = parseValorBr(m[2]);
           if (val !== null) return val;
         }
@@ -5634,7 +5646,7 @@
         // 2. Fallback heurístico: linha curta com aparência de nome de pessoa
         // No Consumer, o nome do cliente fica ACIMA de "Entregar no Endereço" — evita confundir o bairro (ex: "* Conceição") com o nome
         const reTelefone = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/;
-        const reBannerInicio = /(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b/i;
+        const reBannerInicio = /(?:entre[gq]ar?\s+(?:no|em)\s+endere[çcg][oa0]|entre[gq]ar?\s+no\s+local)\b/i;
         for (const linha of linhasLoc) {
           if (reBannerInicio.test(linha)) break;
           // Descarta linhas brutas que são itens de pedido, preços, datas, marcadores de mapa/lista ou começam com número
@@ -5663,13 +5675,13 @@
 
       // ─── EXTRAÇÃO INTELIGENTE DO BLOCO DE ENDEREÇO (CONSUMER & GERAL) ──────
       // Âncora de início do bloco de endereço no Consumer ("Entregar no Endereço - Outros-MenuDino -")
-      const reBannerEntregarInline = /(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b/i;
-      const reBannerEntregarStrip = /^(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b(?:[\s\-–—:,•|]*(?:principal|residencial|comercial|outros?(?:\s*[-–—]\s*[a-zà-ÿ0-9]+)?|menudino|ifood|rappi|uber(?:\s*eats)?|anota\s*a[íi]|delivery(?:\s*much)?|card[áa]pio(?:\s*web)?|whatsapp|app|site|telefone|balc[ãa]o|consumer))*[\s\-–—:,•|]*/i;
+      const reBannerEntregarInline = /(?:entre[gq]ar?\s+(?:no|em)\s+endere[çcg][oa0]|entre[gq]ar?\s+no\s+local)\b/i;
+      const reBannerEntregarStrip = /^(?:entre[gq]ar?\s+(?:no|em)\s+endere[çcg][oa0]|entre[gq]ar?\s+no\s+local)\b(?:[\s\-–—:,•|]*(?:principal|residencial|comercial|outros?(?:\s*[-–—]\s*[a-zà-ÿ0-9]+)?|menudino|ifood|rappi|uber(?:\s*eats)?|99\s*food|pedidos\s*j[áa]|anota\s*a[íi]|delivery(?:\s*much)?|card[áa]pio(?:\s*web)?|whatsapp|app|site|telefone|balc[ãa]o|consumer|\([^)\n]{1,24}\)))*[\s\-–—:,•|]*/i;
 
       // Âncoras de FIM do bloco de endereço no Consumer (tudo a partir daqui é status, logística, taxa, itens, etc.)
       const reStopBlocoConsumer = new RegExp(
         [
-          '\\bstatus\\s+do\\s+pedid[oa]?\\b',
+          '\\bstatus\\s+do\\s+pedid[oa0]?\\b',
           '\\b(?:iniciad[oa]|ineiade|preparando|pront[oa]|prente|em\\s+(?:rota|fceta|fota|rceta)|finalizad[oa]|finalizade)\\b.*\\b(?:iniciad[oa]|ineiade|preparando|pront[oa]|prente|em\\s+(?:rota|fceta|fota|rceta)|finalizad[oa]|finalizade)\\b',
           '\\b(?:anotar|enctar|adicionar|inserir)\\s+(?:observa[çc]|obs\\b|ckser)',
           '\\bckser\\.?a[çc][ãa]o',
@@ -5691,7 +5703,7 @@
       );
 
       // Regex para cabeçalhos ou rótulos sem conteúdo
-      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|dados\s*(?:do\s*cliente|d[ea]\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:d[ea]\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir)\s*[:\-]?$/i;
+      const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|dados\s*(?:do\s*cliente|d[ea]\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:d[ea]\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir|ver\s+no\s+mapa|abrir\s+no\s+mapa|(?:alterar|trocar|editar)\s+endere[çcg][oa0]|mapa)\s*[:\-]?$/i;
       const reHeaderPrefix = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|local|entregar\s+em|rua\/av\.?)\s*[:\-]\s*/i;
 
       // Regex para linhas que são estritamente valores financeiros / pagamentos / interface do Consumer
@@ -5724,13 +5736,37 @@
 
       const rawLinhas = textoParaEndereco.split('\n').map(l => l.trim()).filter(l => l.length > 0);
       const linhasEndereco = [];
+      let dentroBlocoConsumer = false;
 
       for (let l of rawLinhas) {
         // Se a linha começa com o banner "Entregar no Endereço ...", remove o banner + canal e aproveita só o resto (se houver endereço na mesma linha)
         if (reBannerEntregarInline.test(l)) {
+          dentroBlocoConsumer = true;
           const idxBanner = l.search(reBannerEntregarInline);
           l = l.slice(idxBanner).replace(reBannerEntregarStrip, '').trim();
           linhasEndereco.length = 0; // Descarta qualquer ruído coletado antes do banner
+          if (!l) continue;
+
+          const pareceLinhaEndereco = rePareceEndereco.test(l) || /,\s*\d+/.test(l) || /\bn[º°]\s*\d+/i.test(l) || /\b\d{5}-?\d{3}\b/.test(l);
+          if (rawLinhas.length > 1 && !pareceLinhaEndereco) {
+            // No Consumer multi-linha, qualquer sobra sem cara de endereço na linha do banner é nome de canal desconhecido (ex: "PedidosJá", "App Próprio")
+            continue;
+          }
+          if (rawLinhas.length === 1 && l.includes(',')) {
+            // Em texto colado em linha única, remove eventual canal desconhecido antes da primeira vírgula (ex: "CanalX -, Calamar, 1498...")
+            const commaIdx = l.indexOf(',');
+            const antesVirgula = l.slice(0, commaIdx).trim();
+            const depoisVirgula = l.slice(commaIdx + 1).trim();
+            if (
+              antesVirgula.length <= 40 &&
+              !rePareceEndereco.test(antesVirgula) &&
+              !/\b(?:casa|apto|ap|bloco|condom[ií]nio|lote|quadra|sala|loja)\b/i.test(antesVirgula) &&
+              !/^\d+\b/.test(depoisVirgula) &&
+              (rePareceEndereco.test(depoisVirgula) || /^[a-zA-ZÀ-ÿ][^,]{1,45},\s*\d+/.test(depoisVirgula))
+            ) {
+              l = depoisVirgula;
+            }
+          }
           if (!l) continue;
         }
 
@@ -5765,8 +5801,8 @@
         if (!l) continue;
 
         if (clienteTel && !rePareceEndereco.test(l) && l.replace(/\D/g, '').includes(clienteTel)) continue;
-        // Evita apagar linha de rua que contenha o primeiro nome do cliente (ex: "Rua Maria Quitéria", "R. Maria Quitéria", "Av. Getúlio Vargas")
-        if (clienteNome && !rePareceEndereco.test(l) && l.toLowerCase().includes(clienteNome.toLowerCase())) continue;
+        // Fora do bloco Consumer (que já isolou o endereço após o banner), descarta linha que seja exatamente o nome do cliente
+        if (!dentroBlocoConsumer && clienteNome && !rePareceEndereco.test(l) && l.toLowerCase() === clienteNome.toLowerCase()) continue;
         // Rejeita linhas que são apenas um número de telefone
         if (/^(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}$/.test(l)) continue;
 
@@ -5944,12 +5980,22 @@
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const data = imgData.data;
+            // Detecta tema escuro (média de luminância baixa) para inverter antes do OCR
+            let sumLum = 0;
+            const totalPixels = data.length / 4;
+            for (let i = 0; i < data.length; i += 16) {
+              sumLum += 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+            }
+            const isDarkBg = (sumLum / (totalPixels / 4)) < 110;
             for (let i = 0; i < data.length; i += 4) {
               const r = data[i], g = data[i+1], b = data[i+2];
-              const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+              let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+              if (isDarkBg) gray = 255 - gray;
+              // Curva de contraste que preserva textos secundários em cinza claro (ex: Cidade/UF/CEP do Consumer) sem apagar
               let finalVal = gray;
-              if (gray > 185) finalVal = 255;
-              else if (gray < 100) finalVal = Math.max(0, gray - 50);
+              if (gray > 225) finalVal = 255;
+              else if (gray < 120) finalVal = Math.max(0, gray - 55);
+              else finalVal = Math.max(0, Math.round((gray - 120) * (190 / 105)));
               data[i] = data[i+1] = data[i+2] = finalVal;
             }
             ctx.putImageData(imgData, 0, 0);
