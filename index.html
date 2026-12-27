@@ -421,6 +421,10 @@
       filter: brightness(1.08);
       color: #fff;
     }
+    .capture-quick-btn.compact {
+      flex: 0 0 auto;
+      min-width: auto;
+    }
     .capture-quick-btn.danger {
       flex: 0 0 auto;
       min-width: auto;
@@ -1685,7 +1689,7 @@
 
           <!-- Badge de tela conectada -->
           <span id="capture-connected-badge" style="display:none; position:absolute; top:8px; right:10px; font-size:10px; font-weight:800; color:#059669; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); padding:2px 8px; border-radius:999px;">
-            🟢 Tela Conectada
+            🟢 Tela Inteira Conectada
           </span>
 
           <!-- Ícone Principal de Captura de Tela / Seleção -->
@@ -1696,10 +1700,10 @@
           <!-- Texto de Instrução Chamativo -->
           <div>
             <div id="ocr-inline-title" style="font-size:13.5px; font-weight:800; color:var(--primary); margin-bottom: 2px;">
-              🖥️ Capturar Endereço do Consumer (Seleção Automática)
+              🖥️ Capturar Endereço do Consumer (Tela Inteira)
             </div>
             <div id="ocr-inline-status" style="font-size:11px; color:var(--text-muted); line-height:1.45; padding: 0 8px;">
-              Clique para selecionar a janela • <b>Botão direito</b> marca a área ou filtra tudo automaticamente
+              Clique para conectar a <b>Tela Inteira</b> (Ecrã inteiro) • <b>Botão direito</b> marca a área ou filtra tudo automaticamente
             </div>
           </div>
 
@@ -1712,13 +1716,19 @@
 
         <!-- Barra rápida quando a tela do Consumer já estiver conectada -->
         <div id="capture-quick-bar" class="capture-quick-bar">
-          <button type="button" class="capture-quick-btn primary" onclick="capturarTudoConsumerDireto()" title="Printa a tela do Consumer e filtra nome, telefone, endereço e taxa automaticamente">
+          <button type="button" class="capture-quick-btn primary" onclick="capturarTudoConsumerDireto()" title="Printa a tela inteira e filtra nome, telefone, endereço e taxa automaticamente">
             ⚡ Printar e Filtrar Tudo
           </button>
-          <button type="button" class="capture-quick-btn" onclick="iniciarCapturaTelaConsumer()" title="Abre a tela do Consumer para marcar a área com o botão direito">
+          <button type="button" id="btn-repeat-last-region-quick" class="capture-quick-btn" style="display:none;" onclick="repetirUltimaAreaConsumer()" title="Printa e lê automaticamente a mesma área marcada da última vez">
+            🎯 Repetir Área
+          </button>
+          <button type="button" class="capture-quick-btn" onclick="iniciarCapturaTelaConsumer()" title="Abre a tela inteira para marcar a área do pedido com o botão direito">
             ✂️ Selecionar Área
           </button>
-          <button type="button" class="capture-quick-btn" onclick="trocarTelaConsumer()" title="Escolher outra janela ou monitor">
+          <button type="button" id="btn-capture-delay-quick" class="capture-quick-btn compact" onclick="capturarComAtrasoConsumer(3, false)" oncontextmenu="event.preventDefault(); capturarComAtrasoConsumer(3, true);" title="Aguarda 3s para você clicar no Consumer (ideal para 1 monitor) • Botão direito filtra direto">
+            ⏱️ 3s
+          </button>
+          <button type="button" class="capture-quick-btn compact" onclick="trocarTelaConsumer()" title="Escolher outra tela inteira / monitor">
             🔄 Trocar Tela
           </button>
           <button type="button" class="capture-quick-btn danger" onclick="desconectarCapturaTela()" title="Encerrar compartilhamento de tela">
@@ -2249,6 +2259,9 @@
         <span>Segure o <kbd>Botão Direito</kbd> e arraste para marcar o local • ou dê <kbd>1 Clique Direito</kbd> para printar e filtrar tudo do Consumer</span>
       </div>
       <div class="capture-toolbar-actions">
+        <button type="button" id="btn-repeat-last-region-modal" class="capture-btn" style="display:none;" onclick="repetirUltimaAreaNoModal()" title="Recortar exatamente a última área marcada">
+          🎯 Repetir Última Área
+        </button>
         <button type="button" class="capture-btn capture-btn-primary" onclick="capturarAreaOuTelaCompleta(null)">
           ⚡ Filtrar Tudo (Consumer)
         </button>
@@ -2256,7 +2269,7 @@
           🔄 Atualizar Tela
         </button>
         <button type="button" class="capture-btn" onclick="trocarTelaConsumer()">
-          🖥️ Trocar Janela
+          🖥️ Trocar Tela
         </button>
         <button type="button" class="capture-btn capture-btn-danger" onclick="fecharModalCapturaTela()">
           ✕ Fechar (Esc)
@@ -5862,6 +5875,7 @@
 
     // ─── CAPTURA DE TELA / SELEÇÃO AUTOMÁTICA DO CONSUMER (BOTÃO DIREITO) ────
     let _screenCaptureStream = null;
+    let _screenCaptureSurface = '';
     let _captureFullCanvas = null;
     let _captureDragging = false;
     let _captureDragButton = -1;
@@ -5871,25 +5885,96 @@
     let _captureCurrY = 0;
     let _captureEventsBound = false;
     let _suppressContextMenuUntil = 0;
+    let _captureDelayTimer = null;
+    const _LAST_CAPTURE_REGION_KEY = 'motochat_last_capture_region';
+
+    function _carregarUltimaRegiaoCaptura() {
+      try {
+        const raw = localStorage.getItem(_LAST_CAPTURE_REGION_KEY);
+        if (!raw) return null;
+        const r = JSON.parse(raw);
+        if (
+          r &&
+          typeof r.nx === 'number' && typeof r.ny === 'number' &&
+          typeof r.nw === 'number' && typeof r.nh === 'number' &&
+          r.nx >= 0 && r.ny >= 0 && r.nw >= 0.02 && r.nh >= 0.02 &&
+          r.nx + r.nw <= 1.01 && r.ny + r.nh <= 1.01
+        ) {
+          return r;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    let _lastCaptureRegion = _carregarUltimaRegiaoCaptura();
+
+    function _salvarUltimaRegiaoCaptura(selRect, canvasW, canvasH) {
+      if (!selRect || !canvasW || !canvasH) return;
+      const nx = Math.max(0, Math.min(1, selRect.x / canvasW));
+      const ny = Math.max(0, Math.min(1, selRect.y / canvasH));
+      const nw = Math.max(0.02, Math.min(1 - nx, selRect.w / canvasW));
+      const nh = Math.max(0.02, Math.min(1 - ny, selRect.h / canvasH));
+      _lastCaptureRegion = { nx, ny, nw, nh };
+      try {
+        localStorage.setItem(_LAST_CAPTURE_REGION_KEY, JSON.stringify(_lastCaptureRegion));
+      } catch (_) {}
+      _atualizarBotoesRepetirRegiao();
+    }
+
+    function _atualizarBotoesRepetirRegiao() {
+      const hasRegion = !!_lastCaptureRegion;
+      const btnQuick = document.getElementById('btn-repeat-last-region-quick');
+      const btnModal = document.getElementById('btn-repeat-last-region-modal');
+      if (btnQuick) btnQuick.style.display = hasRegion ? 'inline-flex' : 'none';
+      if (btnModal) btnModal.style.display = hasRegion ? 'inline-flex' : 'none';
+    }
+
+    function _cancelarAtrasoCaptura(notificar = false) {
+      if (_captureDelayTimer) {
+        clearInterval(_captureDelayTimer);
+        _captureDelayTimer = null;
+        const btn = document.getElementById('btn-capture-delay-quick');
+        if (btn) btn.textContent = '⏱️ 3s';
+        if (notificar) toast('⏹️ Contagem de captura cancelada.');
+      }
+    }
 
     function _atualizarUiCapturaConectada(conectada) {
       const badge = document.getElementById('capture-connected-badge');
       const quickBar = document.getElementById('capture-quick-bar');
       const titleEl = document.getElementById('ocr-inline-title');
       const statusEl = document.getElementById('ocr-inline-status');
-      if (badge) badge.style.display = conectada ? 'inline-block' : 'none';
+      const isJanelaOuGuia = !!(conectada && _screenCaptureSurface && _screenCaptureSurface !== 'monitor');
+
+      if (badge) {
+        badge.style.display = conectada ? 'inline-block' : 'none';
+        if (isJanelaOuGuia) {
+          badge.textContent = '🟡 Janela (prefira Tela Inteira)';
+          badge.style.color = '#d97706';
+          badge.style.background = 'rgba(245, 158, 11, 0.16)';
+          badge.style.borderColor = 'rgba(245, 158, 11, 0.5)';
+        } else {
+          badge.textContent = '🟢 Tela Inteira Conectada';
+          badge.style.color = '#059669';
+          badge.style.background = 'rgba(16,185,129,0.18)';
+          badge.style.borderColor = 'rgba(16,185,129,0.45)';
+        }
+      }
       if (quickBar) quickBar.classList.toggle('active', !!conectada);
+      _atualizarBotoesRepetirRegiao();
       if (titleEl) {
         titleEl.textContent = conectada
-          ? '🖥️ Selecionar Local no Consumer (Tela Conectada)'
-          : '🖥️ Capturar Endereço do Consumer (Seleção Automática)';
+          ? '🖥️ Selecionar Local no Consumer (Tela Inteira Conectada)'
+          : '🖥️ Capturar Endereço do Consumer (Tela Inteira)';
       }
       if (statusEl && !conectada) {
-        statusEl.innerHTML = 'Clique para selecionar a janela • <b>Botão direito</b> marca a área ou filtra tudo automaticamente';
+        statusEl.innerHTML = 'Clique para conectar a <b>Tela Inteira</b> (Ecrã inteiro) • <b>Botão direito</b> marca a área ou filtra tudo automaticamente';
         statusEl.style.color = 'var(--text-muted)';
       } else if (statusEl && conectada) {
-        statusEl.innerHTML = 'Clique para marcar a área com <b>botão direito</b> • ou dê <b>botão direito aqui</b> para filtrar tudo agora';
-        statusEl.style.color = 'var(--text-muted)';
+        statusEl.innerHTML = isJanelaOuGuia
+          ? '⚠️ Janela selecionada — clique em <b>Trocar Tela</b> e escolha <b>Tela Inteira (Ecrã inteiro)</b> para ver popups do Consumer'
+          : 'Clique para marcar o pedido com <b>botão direito</b> • ou dê <b>botão direito aqui</b> para filtrar tudo agora';
+        statusEl.style.color = isJanelaOuGuia ? '#d97706' : 'var(--text-muted)';
       }
     }
 
@@ -5898,10 +5983,12 @@
     }
 
     function desconectarCapturaTela(silencioso = false) {
+      _cancelarAtrasoCaptura(false);
       if (_screenCaptureStream) {
         _screenCaptureStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
         _screenCaptureStream = null;
       }
+      _screenCaptureSurface = '';
       const video = document.getElementById('screen-capture-video');
       if (video) video.srcObject = null;
       fecharModalCapturaTela();
@@ -5924,13 +6011,33 @@
       if (_screenCaptureStream) {
         _screenCaptureStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
         _screenCaptureStream = null;
+        _screenCaptureSurface = '';
       }
 
       try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: { cursor: 'never' },
-          audio: false
-        });
+        // Prioriza "Tela inteira" / "Ecrã inteiro" (displaySurface: 'monitor') para capturar também popups/janelas filhas do Consumer
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: {
+              displaySurface: 'monitor',
+              cursor: 'never'
+            },
+            audio: false,
+            monitorTypeSurfaces: 'include',
+            selfBrowserSurface: 'exclude',
+            surfaceSwitching: 'include'
+          });
+        } catch (firstErr) {
+          if (firstErr && (firstErr.name === 'NotAllowedError' || firstErr.name === 'AbortError')) {
+            throw firstErr;
+          }
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { cursor: 'never' },
+            audio: false
+          });
+        }
+
         _screenCaptureStream = stream;
         const video = document.getElementById('screen-capture-video');
         video.srcObject = stream;
@@ -5963,14 +6070,19 @@
 
         const vTrack = stream.getVideoTracks()[0];
         if (vTrack) {
+          const settings = typeof vTrack.getSettings === 'function' ? vTrack.getSettings() : {};
+          _screenCaptureSurface = settings.displaySurface || '';
           vTrack.addEventListener('ended', () => desconectarCapturaTela(true));
         }
 
         _atualizarUiCapturaConectada(true);
+        if (_screenCaptureSurface && _screenCaptureSurface !== 'monitor') {
+          toast('⚠️ Você escolheu uma Janela/Guia. Para ver os popups de pedido do Consumer, clique em "Trocar Tela" e selecione "Tela inteira" (Ecrã inteiro).');
+        }
         return stream;
       } catch (err) {
         if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
-          toast('ℹ️ Seleção de janela cancelada.');
+          toast('ℹ️ Seleção de tela cancelada.');
         } else {
           console.error('[CapturaTela]', err);
           toast('⚠️ Não foi possível capturar a tela. Verifique a permissão do navegador.');
@@ -6050,6 +6162,34 @@
         ctx.fillStyle = '#042f2e';
         ctx.fillText(label, lx + 8, ly + fontSize + 2);
         ctx.restore();
+      } else if (_lastCaptureRegion) {
+        // Mostra um guia sutil da última área selecionada para facilitar a repetição
+        const gx = Math.round(_lastCaptureRegion.nx * canvas.width);
+        const gy = Math.round(_lastCaptureRegion.ny * canvas.height);
+        const gw = Math.round(_lastCaptureRegion.nw * canvas.width);
+        const gh = Math.round(_lastCaptureRegion.nh * canvas.height);
+        if (gw >= 15 && gh >= 15) {
+          ctx.save();
+          const lw = Math.max(2, Math.round(canvas.width / 650));
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+          ctx.lineWidth = lw;
+          ctx.setLineDash([lw * 4, lw * 3]);
+          ctx.strokeRect(gx, gy, gw, gh);
+          ctx.setLineDash([]);
+
+          const tag = '🎯 Última área';
+          const fontSize = Math.max(12, Math.round(canvas.width / 95));
+          ctx.font = `bold ${fontSize}px sans-serif`;
+          const textW = ctx.measureText(tag).width + 14;
+          const textH = fontSize + 8;
+          const lx = Math.min(canvas.width - textW - 4, Math.max(4, gx));
+          const ly = gy > textH + 6 ? gy - textH - 4 : gy + 6;
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.78)';
+          ctx.fillRect(lx, ly, textW, textH);
+          ctx.fillStyle = '#042f2e';
+          ctx.fillText(tag, lx + 7, ly + fontSize + 1);
+          ctx.restore();
+        }
       }
     }
 
@@ -6187,6 +6327,7 @@
         const sy = Math.max(0, Math.min(_captureFullCanvas.height - 1, Math.round(selRect.y)));
         const sw = Math.max(1, Math.min(_captureFullCanvas.width - sx, Math.round(selRect.w)));
         const sh = Math.max(1, Math.min(_captureFullCanvas.height - sy, Math.round(selRect.h)));
+        _salvarUltimaRegiaoCaptura({ x: sx, y: sy, w: sw, h: sh }, _captureFullCanvas.width, _captureFullCanvas.height);
         outCanvas.width = sw;
         outCanvas.height = sh;
         outCanvas.getContext('2d').drawImage(
@@ -6212,9 +6353,11 @@
     }
 
     async function iniciarCapturaTelaConsumer() {
+      _cancelarAtrasoCaptura(false);
       const stream = await _garantirStreamCaptura(false);
       if (!stream) return;
       _vincularEventosCapturaCanvas();
+      _atualizarBotoesRepetirRegiao();
       const frame = _capturarFrameAtualDoVideo();
       if (!frame) {
         toast('⚠️ Aguarde um instante e tente novamente.');
@@ -6227,9 +6370,11 @@
     }
 
     async function trocarTelaConsumer() {
+      _cancelarAtrasoCaptura(false);
       const stream = await _garantirStreamCaptura(true);
       if (!stream) return;
       _vincularEventosCapturaCanvas();
+      _atualizarBotoesRepetirRegiao();
       const frame = _capturarFrameAtualDoVideo();
       if (!frame) return;
       const modal = document.getElementById('modal-captura-tela');
@@ -6239,6 +6384,7 @@
     }
 
     async function capturarTudoConsumerDireto() {
+      _cancelarAtrasoCaptura(false);
       if (_ocrBusy) {
         toast('⏳ Aguarde a leitura atual terminar...');
         return;
@@ -6250,8 +6396,98 @@
         toast('⚠️ Não foi possível ler a tela do Consumer.');
         return;
       }
-      toast('⚡ Printando e filtrando dados do Consumer...');
+      toast('⚡ Printando Tela Inteira e filtrando dados do Consumer...');
       capturarAreaOuTelaCompleta(null);
+    }
+
+    function repetirUltimaAreaNoModal() {
+      if (!_lastCaptureRegion || !_captureFullCanvas) {
+        toast('ℹ️ Marque uma área primeiro com o botão direito.');
+        return;
+      }
+      const sel = {
+        x: _lastCaptureRegion.nx * _captureFullCanvas.width,
+        y: _lastCaptureRegion.ny * _captureFullCanvas.height,
+        w: _lastCaptureRegion.nw * _captureFullCanvas.width,
+        h: _lastCaptureRegion.nh * _captureFullCanvas.height
+      };
+      capturarAreaOuTelaCompleta(sel);
+    }
+
+    async function repetirUltimaAreaConsumer() {
+      _cancelarAtrasoCaptura(false);
+      if (_ocrBusy) {
+        toast('⏳ Aguarde a leitura atual terminar...');
+        return;
+      }
+      if (!_lastCaptureRegion) {
+        toast('ℹ️ Marque uma área primeiro com o botão direito.');
+        iniciarCapturaTelaConsumer();
+        return;
+      }
+      const stream = await _garantirStreamCaptura(false);
+      if (!stream) return;
+      const frame = _capturarFrameAtualDoVideo();
+      if (!frame) {
+        toast('⚠️ Não foi possível ler a tela do Consumer.');
+        return;
+      }
+      const sel = {
+        x: _lastCaptureRegion.nx * frame.width,
+        y: _lastCaptureRegion.ny * frame.height,
+        w: _lastCaptureRegion.nw * frame.width,
+        h: _lastCaptureRegion.nh * frame.height
+      };
+      toast('🎯 Printando e filtrando a última área marcada...');
+      capturarAreaOuTelaCompleta(sel);
+    }
+
+    async function capturarComAtrasoConsumer(segundos = 3, filtrarTudoDireto = false) {
+      if (_captureDelayTimer) {
+        _cancelarAtrasoCaptura(true);
+        return;
+      }
+      if (_ocrBusy) {
+        toast('⏳ Aguarde a leitura atual terminar...');
+        return;
+      }
+      const stream = await _garantirStreamCaptura(false);
+      if (!stream) return;
+
+      let restante = Math.max(1, Math.round(segundos));
+      const btn = document.getElementById('btn-capture-delay-quick');
+      if (btn) btn.textContent = `⏱️ ${restante}s`;
+      toast(`⏱️ Vá para o Consumer... capturando Tela Inteira em ${restante}s`);
+
+      _captureDelayTimer = setInterval(() => {
+        restante -= 1;
+        if (restante > 0) {
+          if (btn) btn.textContent = `⏱️ ${restante}s`;
+          return;
+        }
+        clearInterval(_captureDelayTimer);
+        _captureDelayTimer = null;
+        if (btn) btn.textContent = '⏱️ 3s';
+        if (!_streamCapturaAtivo()) return;
+
+        const frame = _capturarFrameAtualDoVideo();
+        if (!frame) {
+          toast('⚠️ Não foi possível capturar a tela.');
+          return;
+        }
+        if (filtrarTudoDireto) {
+          toast('⚡ Printando Tela Inteira e filtrando dados do Consumer...');
+          capturarAreaOuTelaCompleta(null);
+        } else {
+          _vincularEventosCapturaCanvas();
+          _atualizarBotoesRepetirRegiao();
+          const modal = document.getElementById('modal-captura-tela');
+          if (modal) modal.classList.add('open');
+          _desenharCanvasCaptura(null);
+          requestAnimationFrame(() => _ajustarTamanhoCanvasCaptura());
+          toast('📸 Tela Inteira capturada! Marque o pedido com o botão direito.');
+        }
+      }, 1000);
     }
 
     async function enriquecerEnderecoInteligente(parsed, rawText) {
