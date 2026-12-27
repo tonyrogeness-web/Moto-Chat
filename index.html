@@ -5498,36 +5498,65 @@
         .replace(/[ ]{2,}/g, ' ')
         .trim();
 
-      let cep = '';
-      const cepMatch = textoNorm.match(/\b\d{5}-?\d{3}\b/);
-      if (cepMatch) cep = cepMatch[0];
-
       // Identificação e separação da taxa de entrega / valor motoboy (compatível com Programa Consumer e outros sistemas)
-      let valor = null;
-      const reTaxaExplicita = /(?:tx\.?\s*(?:de\s+|do\s+|da\s+)?entrega|taxa\s+(?:de\s+|do\s+|da\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+|de\s+)?entrega|taxa\s+(?:de\s+|do\s+)?frete|frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|moto\s*boy)[\s:\-=\+\(\)]*(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?)(?![\d:\/])/gi;
-      for (const m of textoNorm.matchAll(reTaxaExplicita)) {
-        const parsedVal = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
-        if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
-          valor = parsedVal;
-          break;
+      function detectarTaxaEntrega(txt) {
+        const parseValorBr = (raw) => {
+          if (!raw) return null;
+          const num = parseFloat(raw.replace(/\s/g, '').replace(',', '.'));
+          return (!isNaN(num) && num >= 0 && num <= 500) ? num : null;
+        };
+
+        // Aceita R$, $, e erros comuns de OCR como "RS 7,00"
+        const moedaOpt = '(?:(?:r\\s*\\$|rs(?=\\s*\\d)|\\$)\\s*)?';
+        const moedaReq = '(?:(?:r\\s*\\$|rs(?=\\s*\\d)|\\$)\\s*)';
+        const sep = '[\\s:\\-–—=\\+\\(\\)\\.•\\|]{0,18}';
+        const numCapture = '(\\d+(?:\\s*[.,]\\s*\\d{2})?)(?![\\d:\\/]|\\s*km\\b)';
+
+        // 1. Rótulos explícitos de taxa / valor de entrega / frete / taxa motoboy
+        const reTaxaExplicita = new RegExp(
+          '(?:tx\\.?\\s*(?:de\\s+|do\\s+|da\\s+)?entrega|taxa\\s*(?:de\\s+|do\\s+|da\\s+)?(?:entrega|delivery|frete|motoboy|moto\\s*boy)|(?:valor|vlr\\.?)\\s*(?:da\\s+|do\\s+|de\\s+)?(?:entrega|frete|motoboy|moto\\s*boy)|frete)' +
+          sep + '(' + moedaOpt + ')' + numCapture,
+          'gi'
+        );
+        for (const m of txt.matchAll(reTaxaExplicita)) {
+          const val = parseValorBr(m[2]);
+          if (val !== null) return val;
         }
-      }
-      if (valor === null) {
-        const reEntregaGenerica = /\bentrega[\s:\-=\+\(\)]*(r?\$\s*)?(\d+(?:\s*[.,]\s*\d{2})?)(?![\d:\/])/gi;
-        for (const m of textoNorm.matchAll(reEntregaGenerica)) {
-          const antes = textoNorm.substring(Math.max(0, m.index - 22), m.index);
-          if (/(?:previs[ãa]o|hor[áa]rio|data|tempo)\s+(?:de\s+|da\s+)?$/i.test(antes)) continue;
-          const temCifrao = !!m[1];
-          const temDecimais = /[.,]/.test(m[2]);
-          if (temDecimais || temCifrao) {
-            const parsedVal = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
-            if (!isNaN(parsedVal) && parsedVal >= 0 && parsedVal <= 500) {
-              valor = parsedVal;
-              break;
-            }
+
+        // 2. Padrão Consumer de distância + valor na mesma faixa (ex: "Até 03 KM — R$ 7,00")
+        const reDistanciaTaxa = new RegExp(
+          'at[ée]\\s*\\d+(?:[.,]\\d+)?\\s*km' + sep + '(' + moedaReq + ')' + numCapture,
+          'gi'
+        );
+        for (const m of txt.matchAll(reDistanciaTaxa)) {
+          const val = parseValorBr(m[2]);
+          if (val !== null) return val;
+        }
+
+        // 3. Genérico: "Entrega", "Taxa" ou "Motoboy" seguido de moeda (R$/RS/$) ou valor com centavos
+        const reGenerica = new RegExp(
+          '\\b(entrega|taxa|motoboy|moto\\s*boy)\\b' + sep + '(' + moedaOpt + ')' + numCapture,
+          'gi'
+        );
+        for (const m of txt.matchAll(reGenerica)) {
+          const palavra = m[1].toLowerCase();
+          const antes = txt.substring(Math.max(0, m.index - 28), m.index);
+          const depois = txt.substring(m.index, Math.min(txt.length, m.index + 36));
+          if (palavra === 'entrega' && /(?:previs[ãa]o|hor[áa]rio|data|tempo|endere[çc]o|local|ponto|tipo)\s+(?:de\s+|da\s+|do\s+)?$/i.test(antes)) continue;
+          if (palavra === 'taxa' && /(?:servi[çc]o|cart[ãa]o|maquininha|app|plataforma|juros|adicional|atualizar|calcular|alterar)\s*$/i.test(antes)) continue;
+          if (palavra === 'taxa' && /^taxa\s+(?:de\s+)?(?:servi[çc]o|cart[ãa]o|maquininha|app|plataforma|juros|adicional)\b/i.test(depois)) continue;
+          const temCifrao = !!(m[2] && m[2].trim());
+          const temDecimais = /[.,]/.test(m[3]);
+          if (temCifrao || temDecimais) {
+            const val = parseValorBr(m[3]);
+            if (val !== null) return val;
           }
         }
+
+        return null;
       }
+
+      const valor = detectarTaxaEntrega(textoNorm);
 
       function detectarTelefone(txt) {
         const textoClean = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -5575,6 +5604,8 @@
         let clean = nome
           // Remove telefone colado na mesma linha do nome (comum no Consumer)
           .replace(/(?:[-–—|•\/]?\s*(?:tel(?:efone)?|cel(?:ular)?|whats(?:app)?|fone)?\s*[:\-]?\s*)?(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}.*$/i, '')
+          // Remove sufixo de botão "Opções" e ícone OCR no cabeçalho do cliente do Consumer (ex: "Brendha barboza 00c Opções -")
+          .replace(/\s+(?:[0oO]{1,2}[cCoO0]\s+)?op[çc][õo]es\b.*$/i, '')
           .replace(/\s*[\(\[\-–—\s]*(?:OOCP|0OCP|COOP\.?|COOPERATIVA|MOTOBOY|ENTREGADOR|IFOOD|UBER|RAPPI|LOGGI|MENUDINO|CONSUMER|NOVO\s*PEDIDO|PEDIDO\s*#?\d*|TICKET\s*#?\d*|ENDERE[ÇC]O\s*PRINCIPAL|PRINCIPAL)[\)\]\s]*/gi, ' ')
           .replace(/\s{2,}/g, ' ')
           .trim();
@@ -5583,7 +5614,7 @@
       }
 
       const rePareceEndereco = /^(?:(?:rua|av|avenida|travessa|tv|estrada|rodovia|alameda|pra[çc]a|loteamento|condom[ií]nio|conjunto|residencial|caminho|vila|distrito|bairro|complemento|refer[êe]ncia|n[úu]mero)\b|(?:r|av|tv|al|p[çc]|n)\.(?=\s|$)|n[º°](?=\s|\d|$))/i;
-      const reNomeInvalido = /(?:^|[\s,])(?:r|av|tv|al)\.(?=\s|$)|\b(endere[çc]o|logradouro|principal|residencial|comercial|local|entrega|rua|avenida|travessa|estrada|rodovia|alameda|setor|bairro|cep|cidade|estado|uf|\d{4,}|novo|pedido|pedidos|total|subtotal|frete|taxa|valor|pago|obs|observa[çc][ãa]o|complemento|refer[êe]ncia|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes|consumer|menudino|delivery|balc[ãa]o|mesas?|comandas?|caixa|clientes?|produtos?|financeiro|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|despachar|concluir|preparo|aguardando|finalizado|atendimento|operador|atendente|origem|canal|previs[ãa]o|pagamento|dinheiro|cart[ãa]o|pix|cr[ée]dito|d[ée]bito|desconto|acr[ée]scimo|troco|cupom|cpf|cnpj|telefone|celular|whatsapp|itens?|card[áa]pio|online|pendente|aceito|status|data|hora)\b/i;
+      const reNomeInvalido = /(?:^|[\s,])(?:r|av|tv|al)\.(?=\s|$)|\b(endere[çc]o|logradouro|principal|residencial|comercial|local|entrega|rua|avenida|travessa|estrada|rodovia|alameda|setor|bairro|cep|cidade|estado|uf|\d{4,}|novo|pedido|pedidos|total|subtotal|frete|taxa|valor|pago|obs|observa[çc][ãa]o|complemento|refer[êe]ncia|trocar|editar|coleta|proximo|próximo|perto|lado|frente|atras|atrás|esquina|casa|apto|ap|apartamento|bloco|condominio|condomínio|sala|loja|fundos|terreo|térreo|altos|portão|portao|grade|muro|chaves|entregar|chamar|interfone|campainha|tocar|coop|oocp|0ocp|cooperativa|motoboy|entregador|ifood|uber|rappi|loggi|instruções|instrucoes|consumer|menudino|delivery|balc[ãa]o|mesas?|comandas?|caixa|clientes?|produtos?|financeiro|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|despachar|concluir|preparo|aguardando|finalizado|atendimento|operador|atendente|origem|canal|previs[ãa]o|pagamento|dinheiro|cart[ãa]o|pix|cr[ée]dito|d[ée]bito|desconto|acr[ée]scimo|troco|cupom|cpf|cnpj|telefone|celular|whatsapp|itens?|card[áa]pio|online|pendente|aceito|status|data|hora|op[çc][õo]es|log[íi]stica|agendado|consultar)\b/i;
 
       function detectarNome(txt) {
         const textoClean = txt.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -5601,10 +5632,13 @@
         }
 
         // 2. Fallback heurístico: linha curta com aparência de nome de pessoa
+        // No Consumer, o nome do cliente fica ACIMA de "Entregar no Endereço" — evita confundir o bairro (ex: "* Conceição") com o nome
         const reTelefone = /(?:\+?55\s*)?\(?\d{2}\)?\s*9?\s*\d{4}[-\s]?\d{4}/;
+        const reBannerInicio = /(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b/i;
         for (const linha of linhasLoc) {
-          // Descarta linhas brutas que são itens de pedido, preços, datas ou começam com número
-          if (/^\d/.test(linha) || /r\$\s*\d|\d+[.,]\d{2}|\d{2}\/\d{2}/i.test(linha) || linha.includes(':') || linha.includes('/')) continue;
+          if (reBannerInicio.test(linha)) break;
+          // Descarta linhas brutas que são itens de pedido, preços, datas, marcadores de mapa/lista ou começam com número
+          if (/^[\d\*\•\·\°\►\»]/.test(linha) || /r\$\s*\d|\d+[.,]\d{2}|\d{2}\/\d{2}/i.test(linha) || linha.includes(':') || linha.includes('/')) continue;
           const clean = limparNomeCliente(linha.trim());
           if (!clean) continue;
           if (state.bairros && state.bairros.some(b => b.toLowerCase() === clean.toLowerCase())) continue;
@@ -5627,7 +5661,34 @@
       const clienteTel = detectarTelefone(textoNorm);
       const clienteNome = detectarNome(textoNorm);
 
-      const rawLinhas = textoNorm.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+      // ─── EXTRAÇÃO INTELIGENTE DO BLOCO DE ENDEREÇO (CONSUMER & GERAL) ──────
+      // Âncora de início do bloco de endereço no Consumer ("Entregar no Endereço - Outros-MenuDino -")
+      const reBannerEntregarInline = /(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b/i;
+      const reBannerEntregarStrip = /^(?:entregar?\s+no\s+endere[çcg]o|entregar?\s+em\s+endere[çcg]o|entregar?\s+no\s+local)\b(?:[\s\-–—:,•|]*(?:principal|residencial|comercial|outros?(?:\s*[-–—]\s*[a-zà-ÿ0-9]+)?|menudino|ifood|rappi|uber(?:\s*eats)?|anota\s*a[íi]|delivery(?:\s*much)?|card[áa]pio(?:\s*web)?|whatsapp|app|site|telefone|balc[ãa]o|consumer))*[\s\-–—:,•|]*/i;
+
+      // Âncoras de FIM do bloco de endereço no Consumer (tudo a partir daqui é status, logística, taxa, itens, etc.)
+      const reStopBlocoConsumer = new RegExp(
+        [
+          '\\bstatus\\s+do\\s+pedid[oa]?\\b',
+          '\\b(?:iniciad[oa]|ineiade|preparando|pront[oa]|prente|em\\s+(?:rota|fceta|fota|rceta)|finalizad[oa]|finalizade)\\b.*\\b(?:iniciad[oa]|ineiade|preparando|pront[oa]|prente|em\\s+(?:rota|fceta|fota|rceta)|finalizad[oa]|finalizade)\\b',
+          '\\b(?:anotar|enctar|adicionar|inserir)\\s+(?:observa[çc]|obs\\b|ckser)',
+          '\\bckser\\.?a[çc][ãa]o',
+          '\\bat[ée]\\s*\\d+(?:[.,]\\d+)?\\s*km\\b',
+          '\\b(?:atualizar|calcular|alterar)\\s+taxa\\b',
+          '\\bservi[çc]os?\\s+de\\s+log[íi]stica\\b',
+          '\\blog[íi]stica\\s+dispon[íi]vel\\b',
+          '\\bconsulte\\s+o\\s+frete\\b',
+          '\\bpedido\\s+agendado\\b',
+          '\\bitens\\s+do\\s+pedido\\b',
+          '\\bresumo\\s+do\\s+pedido\\b',
+          '\\bforma\\s+de\\s+pagamento\\b',
+          '\\bsubtotal\\b',
+          '\\btotal\\s+do\\s+pedido\\b',
+          '\\bvalor\\s+total\\b',
+          '\\btaxa\\s+de\\s+entrega\\b'
+        ].join('|'),
+        'i'
+      );
 
       // Regex para cabeçalhos ou rótulos sem conteúdo
       const reHeaderLabelOnly = /^(?:endere[çc]o\s*(?:principal|residencial|comercial|d[ea]\s*entrega)?|logradouro|local\s*(?:d[ea]\s*entrega)?|dados\s*(?:do\s*cliente|d[ea]\s*entrega|do\s*pedido)?|destinat[áa]rio|recebedor|informa[çc][õo]es\s*(?:d[ea]\s*entrega)?|ponto\s*de\s*entrega|entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|dados\s*do\s*pedido|resumo\s*do\s*pedido|itens?\s*(?:do\s*pedido)?|itens|delivery|pedidos?|clientes?|produtos?|financeiro|caixa|balc[ãa]o|mesas?|comandas?|relat[óo]rios?|configura[çc][õo]es?|ajuda|sair|imprimir|cancelar|salvar|fechar|editar|despachar|concluir)\s*[:\-]?$/i;
@@ -5636,14 +5697,54 @@
       // Regex para linhas que são estritamente valores financeiros / pagamentos / interface do Consumer
       const reLinhasValoresPagamento = /^(?:subtotal|total(?:\s+geral|\s+do\s+pedido|\s+pedido|\s+a\s+pagar)?|valor\s+total|valor\s+pago|tx\.?\s*(?:de\s+|do\s+|da\s+)?entrega|taxa\s+(?:de\s+|do\s+|da\s+)?entrega|taxa\s+entrega|valor\s+(?:da\s+|do\s+|de\s+)?entrega|taxa\s+frete|taxa\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|valor\s+(?:do\s+|de\s+)?(?:motoboy|moto\s*boy)|motoboy|entrega\s*[:\-]?\s*r?\$?\s*\d|frete\s*[:\-]?\s*r?\$?|forma\s+de\s+pagamento|pagamento|troco|pago(?:\s+online)?|j[áa]\s+pago|a\s+pagar|dinheiro|cart[ãa]o|pix|d[ée]bito|cr[ée]dito|cupom|desconto|acr[ée]scimo|r\$\s*[\d,.]+)\b/i;
       const reLinhaItemProduto = /^(?:\d+\s*(?:x|un\.?|und\.?)\s+|.+\s+r\$\s*\d+[.,]\d{2}$)/i;
-      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*[:#\-]?\s*\d*|pedido\s*[:#\-]?\s*\d+|ticket\s*[:#\-]?\s*\d+|c[óo]digo\s*[:\-]|data(?:\s*\/\s*hora|\s+d[ea]\s+entrega)?\s*[:\-]|hora\s*[:\-]|hor[áa]rio(?:\s+d[ea]\s+entrega)?\s*[:\-]|previs[ãa]o(?:\s+d[ea]\s+entrega)?\s*[:\-]|status\s*[:\-]|origem\s*[:\-]|canal\s*[:\-]|atendente\s*[:\-]|operador\s*[:\-]|entregador\s*[:\-]|cpf(?:\s*\/\s*cnpj)?\s*[:\-]|cnpj\s*[:\-]|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much|consumer|menudino|em\s+preparo|aguardando|saiu\s+para\s+entrega|finalizado|f[1-9]\d?\s*[-–])/i;
+      const reLinhaMetadadosApp = /^(?:novo\s+pedido\s*[:#\-]?\s*\d*|pedido\s*[:#\-]?\s*\d+|ticket\s*[:#\-]?\s*\d+|c[óo]digo\s*[:\-]|data(?:\s*\/\s*hora|\s+d[ea]\s+entrega)?\s*[:\-]|hora\s*[:\-]|hor[áa]rio(?:\s+d[ea]\s+entrega)?\s*[:\-]|previs[ãa]o(?:\s+d[ea]\s+entrega)?\s*[:\-]|status\s*[:\-]|origem\s*[:\-]|canal\s*[:\-]|atendente\s*[:\-]|operador\s*[:\-]|entregador\s*[:\-]|cpf(?:\s*\/\s*cnpj)?\s*[:\-]|cnpj\s*[:\-]|card[áa]pio\s*web|ifood|uber|rappi|loggi|anota\s*a[íi]|accon|delivery\s*much|consumer|menudino|em\s+preparo|aguardando|saiu\s+para\s+entrega|finalizado|f[1-9]\d?\s*[-–]|retirar\s+no\s+local|consumo\s+no\s+local)/i;
       const reTagsMetadados = /^(?:entregador\s*no\s*endere[çc]o\s*principal|entregador\s*no\s*local|instru[çc][õo]es\s*(?:para\s*o\s*|ao\s*)?entregador|coop|oocp|0ocp|cooperativa|[\W_\d]{1,3})$/i;
-      const reLinhaDataHora = /^\d{2}\/\d{2}\/\d{2,4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/;
+      const reLinhaDataHora = /^(?:[\d\/\-]{2,10}\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s+(?:[\d\/\-]{2,10}\s+)?\d{1,2}:\d{2}(?::\d{2})?)*$|^\d{2}\/\d{2}\/\d{2,4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/;
       const reLinhaMenuConsumer = /(?:pedidos.*delivery|balc[ãa]o.*mesas|caixa.*financeiro|clientes.*produtos|configura[çc][õo]es.*ajuda)/i;
+      const reLinhaOpcoesConsumer = /\bop[çc][õo]es\b/i;
+      const reObsPlaceholder = /^(?:anotar|enctar|digite|adicionar)?\s*(?:uma\s+)?(?:observa[çc][ãa]o|obs\.?|ckser\.?a[çc][ãa]o)\s*\.{2,}\s*$/i;
+      const reCanalDelivery = /^(?:outros?\s*[-–—]\s*)?(?:menudino|ifood|rappi|uber\s*eats|anota\s*a[íi]|delivery\s*much|accon|card[áa]pio\s*web)\s*[-–—]*$/i;
 
+      function limparLinhaEndereco(linha) {
+        return linha
+          // Remove ícones/marcadores de mapa lidos pelo OCR no início da linha (ex: "* Conceição", "• Centro")
+          .replace(/^[\*\•\·\°\►\»\«\|\+•\-–—]+\s*/, '')
+          .replace(/\s*[\*\•\·\°\|]+$/, '')
+          .replace(/\s{2,}/g, ' ')
+          .replace(/^[,\s]+|[,\s]+$/g, '')
+          .trim();
+      }
+
+      // Pré-processa âncora "Entregar no Endereço" se estiver presente (descarta cabeçalho do Consumer acima dela)
+      let textoParaEndereco = textoNorm;
+      const matchBanner = textoParaEndereco.match(reBannerEntregarInline);
+      if (matchBanner) {
+        textoParaEndereco = textoParaEndereco.slice(matchBanner.index);
+      }
+
+      const rawLinhas = textoParaEndereco.split('\n').map(l => l.trim()).filter(l => l.length > 0);
       const linhasEndereco = [];
 
       for (let l of rawLinhas) {
+        // Se a linha começa com o banner "Entregar no Endereço ...", remove o banner + canal e aproveita só o resto (se houver endereço na mesma linha)
+        if (reBannerEntregarInline.test(l)) {
+          const idxBanner = l.search(reBannerEntregarInline);
+          l = l.slice(idxBanner).replace(reBannerEntregarStrip, '').trim();
+          linhasEndereco.length = 0; // Descarta qualquer ruído coletado antes do banner
+          if (!l) continue;
+        }
+
+        // Verifica âncora de parada do bloco Consumer (inclusive se estiver colada no fim da linha)
+        const matchStop = l.match(reStopBlocoConsumer);
+        if (matchStop) {
+          const antesStop = limparLinhaEndereco(l.slice(0, matchStop.index));
+          if (antesStop && !reHeaderLabelOnly.test(antesStop) && !reTagsMetadados.test(antesStop)) {
+            linhasEndereco.push(antesStop);
+          }
+          if (linhasEndereco.length > 0) break; // Fim do bloco de endereço
+          continue;
+        }
+
         if (reHeaderLabelOnly.test(l)) continue;
         if (reTagsMetadados.test(l)) continue;
         if (reLinhaMetadadosApp.test(l)) continue;
@@ -5651,12 +5752,16 @@
         if (reLinhaItemProduto.test(l)) continue;
         if (reLinhaDataHora.test(l)) continue;
         if (reLinhaMenuConsumer.test(l)) continue;
+        if (reObsPlaceholder.test(l)) continue;
+        if (reCanalDelivery.test(l)) continue;
+        if (!rePareceEndereco.test(l) && reLinhaOpcoesConsumer.test(l)) continue;
 
         if (/^(?:nome(?:\s+do\s+cliente)?|cliente|destinat[áa]rio|recebedor|consumidor|tel(?:efone)?|whatsapp|whats|cel(?:ular)?|fone|contato)\s*[:\-]/i.test(l)) continue;
 
         // Remove prefixos redundantes ANTES de validar se é rua/nome (evita apagar "Endereço: Rua Maria Quitéria" quando cliente é "Maria")
         l = l.replace(reHeaderPrefix, '').trim();
         l = l.replace(/^n[úu]mero\s*[:\-]\s*/i, 'Nº ').trim();
+        l = limparLinhaEndereco(l);
         if (!l) continue;
 
         if (clienteTel && !rePareceEndereco.test(l) && l.replace(/\D/g, '').includes(clienteTel)) continue;
@@ -5668,22 +5773,34 @@
         linhasEndereco.push(l);
       }
 
-      // Endereço completo unificado: mantém toda a informação sem dividir rua/número/bairro
+      // Endereço completo unificado: mantém apenas o bloco limpo do endereço sem ruídos da tela
       let enderecoCompleto = linhasEndereco.join(', ')
         .replace(/\s{2,}/g, ' ')
-        .replace(/,\s*,/g, ',')
-        .replace(/^[,\s\-]+|[,\s\-]+$/g, '')
+        .replace(/,\s*[\*\•\·\°]+\s*/g, ', ')
+        .replace(/,\s*,+/g, ',')
+        .replace(/\s*[-–—]\s*,/g, ',')
+        .replace(/^[,\s\-–—]+|[,\s\-–—]+$/g, '')
         .trim();
+
+      // CEP: prioriza o CEP encontrado dentro do bloco do endereço, com fallback no texto completo
+      let cep = '';
+      const cepEndMatch = enderecoCompleto.match(/\b\d{5}-?\d{3}\b/);
+      if (cepEndMatch) {
+        cep = cepEndMatch[0];
+      } else {
+        const cepMatch = textoNorm.match(/\b\d{5}-?\d{3}\b/);
+        if (cepMatch) cep = cepMatch[0];
+      }
 
       // Identificação do Bairro (para cálculo da taxa/preço pelo bairro nos bairros cadastrados) sem alterar o endereço completo
       let bairro = '';
       if (state.bairros && state.bairros.length) {
-        const rawLower = textoNorm.toLowerCase();
+        const searchTarget = (enderecoCompleto || textoNorm).toLowerCase();
         const matchedBairro = state.bairros.find(b => {
           const bLow = b.toLowerCase().trim();
           if (!bLow) return false;
           const re = new RegExp('\\b' + bLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
-          return re.test(rawLower);
+          return re.test(searchTarget);
         });
         if (matchedBairro) {
           bairro = matchedBairro;
@@ -5691,9 +5808,27 @@
       }
 
       if (!bairro) {
-        const mB = textoNorm.match(/\b(?:bairro|distrito|setor)\s*[:\-]\s*([a-zA-ZÀ-ÿ0-9\s]+?)(?:,|-|\n|$)/i);
+        const mB = (enderecoCompleto || textoNorm).match(/\b(?:bairro|distrito|setor)\s*[:\-]\s*([a-zA-ZÀ-ÿ0-9\s]+?)(?:,|-|\n|$)/i);
         if (mB && mB[1].trim().length >= 2 && mB[1].trim().length <= 30) {
           bairro = mB[1].trim();
+        }
+      }
+
+      // Fallback inteligente: no Consumer a 2ª linha curta sem números após o logradouro costuma ser o bairro (ex: "* Conceição")
+      if (!bairro && linhasEndereco.length >= 2) {
+        const reComplementoOuCidade = /\b(casa|apto|ap|apartamento|bloco|condom[ií]nio|lote|quadra|sala|loja|fundos|andar|pr[óo]ximo|perto|frente|esquina|port[ãa]o|muro|feira\s+de\s+santana)\b|\b[A-Z]{2}\b$/;
+        for (let i = 1; i < linhasEndereco.length; i++) {
+          const cand = linhasEndereco[i].trim();
+          if (
+            cand.length >= 3 &&
+            cand.length <= 35 &&
+            !/\d/.test(cand) &&
+            !rePareceEndereco.test(cand) &&
+            !reComplementoOuCidade.test(cand)
+          ) {
+            bairro = cand;
+            break;
+          }
         }
       }
 
